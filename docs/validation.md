@@ -104,3 +104,11 @@ Follow the [hardware checklist](hardware-test.md) for sound quality, MCP
 tool enumeration, BOOT stop, interruption, wake and listening resume, and
 normal conversation after a stop or a network error. Other codecs, firmware
 revisions, boards and private playback features remain outside this validation.
+
+## Minimal voice-tool follow-up
+
+The tool description now maps XLF and X L F to Axel F. A new conversation tool
+forwards to the existing `StopListening()` action without changing its behavior.
+The native tool test checks registration and forwarding. The firmware build
+results above predate this tool-only follow-up; no new firmware build or hardware
+test is claimed for it.

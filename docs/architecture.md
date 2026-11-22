@@ -20,7 +20,7 @@ sample rate, and tests pitch, harmonics, levels and sample-rate ceilings.
 `local_audio_adapter.cc` have **no dependency on sound algorithms, private assets,
 semantic recognition or an optional display implementation**. They can be installed
 alone with `--part shared-playback`. The separate sound patch adds only the public
-producer, its CMake entries, thin application adapter and three MCP tools.
+producer, its CMake entries, thin application adapter and MCP sound/conversation tools.
 
 `local_audio::Source` defines render/commit/stop/fail/activity/status. Sources must
 have stable storage until ownership and any in-flight write are released. Render

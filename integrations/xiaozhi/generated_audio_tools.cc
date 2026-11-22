@@ -9,6 +9,7 @@ void RegisterGeneratedAudioTools(McpServer& server) {
         "egg. kind: "
         "tone/saw/sweep/pink/brass/axel_f/ocean. Ocean defaults to 60000 ms. Brass pitch 55..2000 Hz. Axel F is a local one-shot "
         "approximate riff. "
+        "For XLF, X L F, or Axel F, use kind=axel_f. "
         "Tones/sweeps 20..11000 Hz at 24 kHz; lower sample rates "
         "enforce floor(sample_rate*11/24) Hz maximum and reject out-of-range requests. "
         "Duration optional: 0 uses 5000 ms for normal modes, the natural score end for axel_f. "
@@ -59,5 +60,11 @@ void RegisterGeneratedAudioTools(McpServer& server) {
                    "Completion is after final driver write, not acoustic calibration.",
                    PropertyList(), [](const PropertyList&) -> ToolResult {
                        return Application::GetInstance().GeneratedAudioStatus();
+                   });
+    server.AddTool("self.conversation.stop_listening",
+                   "Use when the user says stop listening. Request the existing device stop-listening action.",
+                   PropertyList(), [](const PropertyList&) -> ToolResult {
+                       Application::GetInstance().StopListening();
+                       return R"({"state":"stop_requested"})";
                    });
 }

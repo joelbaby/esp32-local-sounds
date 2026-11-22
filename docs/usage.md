@@ -1,12 +1,13 @@
 # Usage
 
-The XiaoZhi adapter registers exactly three MCP tools:
+The XiaoZhi adapter registers four MCP tools:
 
 | Tool | Behavior |
 |---|---|
 | `self.audio_generator.play` | Queue one sound; latest replacement wins with a release ramp |
 | `self.audio_generator.stop` | Request a ramped stop of this sound producer; pending sounds are cancelled |
 | `self.audio_generator.status` | Return state and request/pending IDs |
+| `self.conversation.stop_listening` | Request the existing firmware stop-listening action |
 
 `play` properties:
 
@@ -70,3 +71,10 @@ call `Generator::Start` and render into caller-owned `int16_t` storage. Call
 `Generator::Stop` to produce a final release within 5 ms of further rendering.
 `Playback` adds one pending request, replacement and commit-after-write semantics.
 Serialize it externally. Failed/short output must call `Fail`, never `Commit`.
+
+The play description maps “XLF”, “X L F” and “Axel F” to `axel_f`.
+“Stop listening” is exposed through the existing `StopListening()` action;
+its firmware behavior is unchanged. In particular, it does not end ordinary
+speech already in progress. Both phrases depend on cloud transcription and
+tool selection. During local sound playback the microphone is paused; use the
+action button to interrupt instead.

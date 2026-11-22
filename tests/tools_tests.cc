@@ -15,8 +15,11 @@ void RegisterGeneratedAudioTools(McpServer& server);
 int main() {
     McpServer server;
     RegisterGeneratedAudioTools(server);
-    CHECK(server.tools.size() == 3);
+    CHECK(server.tools.size() == 4);
     auto& app = Application::GetInstance();
+    CHECK(server.tools[3].name == "self.conversation.stop_listening");
+    CHECK(server.tools[3].callback(PropertyList()).value() == R"({"state":"stop_requested"})");
+    CHECK(app.stop_listening_requests == 1);
     auto& codec = Board::GetInstance().codec;
     CHECK(codec.volume == 37 && codec.volume_set_calls == 0);
     auto& play = server.tools[0];

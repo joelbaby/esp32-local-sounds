@@ -66,6 +66,8 @@ public:
         static Application app;
         return app;
     }
+    unsigned stop_listening_requests = 0;
+    void StopListening() { ++stop_listening_requests; }
     std::string RequestGeneratedAudio(const tone_noise::Parameters&);
     std::string StopGeneratedAudio();
     std::string GeneratedAudioStatus();
