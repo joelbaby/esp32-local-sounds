@@ -25,10 +25,10 @@
   level. The package does not write the speaker volume setting.
 - **High-frequency saw sounds smooth:** its harmonics are limited below Nyquist.
 - **Ocean stops:** default duration is one minute; all playback is bounded.
-- **Otto install refuses sound-first checkout:** remove sounds/shared glue, install
-  Otto, then reinstall sounds. Do not modify the public Otto repository.
-- **Build resolves new dependencies:** verify the exact SDK/firmware pins and C3
-  lock. Reuse your existing cache; review any proposed download separately.
+- **Faces install refuses sound-first checkout:** remove sounds/shared playback
+  and any Pocket board example. Install Faces, then reinstall Local Sounds.
+- **Build resolves new dependencies:** verify the exact SDK/firmware pins and the
+  lock for your chip and installation. Reuse your existing cache; review any proposed download separately.
 
 A successful host test or build does not verify audio hardware, cloud latency,
 acoustic quality, microphone recovery or a physical stop button. No device was

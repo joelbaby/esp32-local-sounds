@@ -1,117 +1,144 @@
 # Installation, removal and build
 
-## Existing pinned firmware
+Use a separate XiaoZhi checkout at the exact commit for your profile. Keep your
+working firmware source and backups available. The installer verifies the Git
+HEAD, the selected target, and the bytes of each file it patches. It accepts the
+reviewed source variants below and leaves unrelated files alone.
 
-Keep your firmware work and backups. Use a separate source checkout or an existing
-saved branch for integration. The installer checks exact hashes of every touched
-file and the pinned Git HEAD; unrelated changes elsewhere are allowed. It refuses
-unknown changes rather than merging or overwriting them. A modified custom
-firmware requires a reviewed manual port of the documented hooks.
+| XiaoZhi | Target | Without Animated Faces | With Animated Faces |
+|---|---|---|---|
+| 2.6.0, `4de00aed740595a8713b01f8332b9b2cf30685bc` | `esp32s3` | `bread-compact-wifi-128x64` | Same stock board |
+| 2.6.0, `4de00aed740595a8713b01f8332b9b2cf30685bc` | `esp32c3` | `pocket-sounds-c3-4mb` | `oled-faces-c3-4mb` |
+| 2.5.3, `addb1ed59bd71e09a6a5e0c52ad2f1c474aa8ca1` | `esp32c3` | `pocket-sounds-c3-4mb` | `oled-faces-c3-4mb` |
 
-```sh
-python3 /path/to/esp32-local-sounds/tools/install_xiaozhi.py /path/to/xiaozhi
-```
+Run these examples from the Local Sounds repository. Set `XIAOZHI` to the
+absolute path of the pinned firmware checkout and `TARGET` to the chip in the
+table. Use separate checkouts for different targets. On 2.5.3, omitting
+`--target` still selects `esp32c3`.
 
-This applies two separately owned layers: `shared-playback.patch` installs the
-common output/session/cancellation/resume contract; `sounds.patch` installs sound
-registration and its thin adapter. No board is installed by this command.
-Installation records `.local-sounds-*.json` retain exact original source and hashes
-locally for removal. Keep those records with the consumer source; do not copy them
-into a public package or delete them before removing the add-on.
-
-An existing dependency lock is preserved. For a new checkout, copy the provided
-`integrations/xiaozhi/dependencies.lock` before configuring; it records the tested
-C3 dependency set. The add-on does not download dependencies or an SDK.
-
-## Optional Pocket C3 example
-
-This is a separate **explicit hardware choice**, intended for Pocket ESP AI wiring,
-ESP32-C3, 4 MiB flash, no PSRAM, shared-clock 24 kHz I2S and an optional SSD1306
-128×64 OLED. It creates its own `pocket-sounds-c3` board identity:
-
-| Hardware | GPIO |
-|---|---:|
-| I2S BCLK / WS | 2 / 1 |
-| Speaker DIN / microphone SD | 3 / 8 |
-| OLED SDA / SCL | 20 / 10 |
-| BOOT/action button | 9 |
-
-Install it **before** the sound integration into a clean pinned source base:
+For a C3 example board or an Animated Faces integration, follow the preparation
+steps below before running the sound installer.
 
 ```sh
-python3 /path/to/esp32-local-sounds/tools/install_example_board.py /path/to/xiaozhi
-python3 /path/to/esp32-local-sounds/tools/install_xiaozhi.py /path/to/xiaozhi
+python3 tools/install_xiaozhi.py "$XIAOZHI" --target "$TARGET"
 ```
 
-The example uses ordinary `OledDisplay` with a `NoDisplay` hardware-init fallback,
-the original upstream `NoAudioCodecDuplex` input behavior and standard physical
-provisioning/action control. It sets 4 MiB partitions, USB console and OLED geometry
-explicitly. It suppresses automatic upstream firmware replacement only for its own
-custom board identity, while retaining server discovery/activation. This is a board
-policy, not an upstream default or a sound requirement. It does not tune RX buffers,
-compressed queues or the microphone. No Otto implementation is installed.
+The default installs shared playback and the optional generator together.
+`--part shared-playback` installs the common output, cancellation and resume
+contract without the generator implementation or MCP sound tools. Add
+`--part sounds` afterwards if desired. The [playback contract](architecture.md)
+describes the producer interface.
 
-## Build with an existing tool installation
+The `.local-sounds-*.json` files preserve originals and verify file ownership
+during removal. Keep them in the firmware checkout. Re-running the installer
+refuses an existing layer. Use `--remove` before replacing an installation.
 
-Use the pinned SDK/tools already installed on your machine. Do not use an older
-SDK or silently upgrade. Replace paths below with your existing installations:
+## C3 board choice
+
+For Local Sounds without Faces, install the Pocket example before Local Sounds:
+
+```sh
+python3 tools/install_example_board.py "$XIAOZHI" --target esp32c3
+python3 tools/install_xiaozhi.py "$XIAOZHI" --target esp32c3
+```
+
+The Pocket example retains the established 4 MiB flash layout, 24 kHz duplex
+I2S and SSD1306 128×64 display. It allows a `NoDisplay` fallback. Its existing
+board policy keeps the custom firmware from being automatically replaced by a
+stock upgrade while retaining cloud discovery and activation.
+
+With Faces on C3, use its `oled-faces-c3` example instead. Both examples use the
+same known hardware wiring and flash layout. Install one board example per
+checkout.
+
+| Connection | Pocket / Faces C3 | XH-S3E-AI_V1.0 stock S3 |
+|---|---|---|
+| OLED SDA / SCL | GPIO20 / GPIO10 | GPIO41 / GPIO42 |
+| Microphone WS / SCK / data | GPIO1 / GPIO2 / GPIO8 | GPIO4 / GPIO5 / GPIO6 |
+| Speaker WS / BCLK / data | GPIO1 / GPIO2 / GPIO3 | GPIO16 / GPIO15 / GPIO7 |
+| BOOT / action | GPIO9 | GPIO0 |
+
+On S3, the stock `bread-compact-wifi-128x64` profile uses 16 MiB flash,
+octal PSRAM with 8 MiB fitted, an SSD1306 128×64 display and simplex I2S.
+No board patch is needed for Local Sounds on this profile.
+
+## Install with Animated Faces
+
+Use the [Animated Faces integration at
+`b32f91021d41bece84ef8179a9a2c558c6837623`](https://github.com/joelbaby/esp32-oled-animated-faces/tree/b32f91021d41bece84ef8179a9a2c558c6837623).
+Set `FACES` to its checkout path. Install Faces first on the pristine pinned
+XiaoZhi base, then Local Sounds:
+
+```sh
+python3 "$FACES/tools/apply_xiaozhi.py" "$XIAOZHI" --target "$TARGET"
+python3 tools/install_xiaozhi.py "$XIAOZHI" --target "$TARGET"
+```
+
+If sounds are already present, remove them and shared playback first. Remove
+the Pocket board too if you installed it on C3. The Faces installer checks the
+pristine input files and refuses an out-of-order install. Its own lock stays
+in place. Local Sounds recognizes the reviewed Faces CMake bytes for each
+pin and refuses an edited one.
+
+## Build
+
+Use ESP-IDF 6.1 development snapshot
+`9a97f6c54ec638111ce55cd36581b3c192f15207` and the corresponding toolchain for
+your chip. Reuse your existing SDK, tools and cache. With no Faces installation,
+use the matching dependency lock in a fresh checkout if none is already present:
+
+| Profile | Standalone lock relative to Local Sounds |
+|---|---|
+| 2.5.3 C3 | `integrations/xiaozhi/dependencies.lock` |
+| 2.6.0 C3 | `integrations/xiaozhi/v2.6.0/dependencies.esp32c3.lock` |
+| 2.6.0 S3 | `integrations/xiaozhi/v2.6.0/dependencies.esp32s3.lock` |
+
+The installer leaves existing dependency locks and SDK configuration alone.
+With Faces, use the lock its installer selected. Check both the target and
+contents before building. A C3 lock cannot be used for S3.
 
 ```sh
 export IDF_TOOLS_PATH=/path/to/existing/espressif-v6.1
 source /path/to/existing/esp-idf-v6.1/export.sh
 idf.py --version
-cd /path/to/xiaozhi
-# Existing firmware: use its normal board/variant build command.
-# The optional example has this exact command:
-python3 scripts/build.py pocket-sounds-c3 --name pocket-sounds-c3-4mb --language en-US --wake-word hiesp
+cd "$XIAOZHI"
 ```
 
-Check the commits against `versions.json`, preserve the existing dependency cache
-and lock, and inspect component resolution before allowing downloads. The tested
-build reused an existing stock managed-component cache; it was not a fresh-download
-validation. Compilers, Python environments and SDKs are not included here.
+Run the command for your board with the SDK active.
 
-Build outputs stay in the receiving firmware's build location. Verify partition
-fit, image layout, hardware wiring and the firmware's recovery instructions before
-any separately chosen hardware installation. This source package supplies no
-universal flash image or command and performs no flash operation.
+| Board | Command |
+|---|---|
+| S3 stock, with or without Faces | `python3 scripts/build.py bread-compact-wifi --name bread-compact-wifi-128x64 --language en-US --wake-word hiesp` |
+| Pocket C3 | `python3 scripts/build.py pocket-sounds-c3 --name pocket-sounds-c3-4mb --language en-US --wake-word hiesp` |
+| Faces C3 | `python3 scripts/build.py oled-faces-c3 --name oled-faces-c3-4mb --language en-US --wake-word hiesp` |
 
-## Removal
+Expect English and the **Hi ESP** model `wn9_hiesp` on S3 or `wn9s_hiesp` on C3.
+The upstream build produces images in the receiving checkout. Before any
+separate hardware installation, verify the image size, partition layout and
+wiring and follow the receiving firmware's backup and recovery instructions.
 
-Stop local playback and save source edits. Remove sounds and shared glue together:
+## Remove
+
+Stop playback and preserve source edits. From the Local Sounds repository:
 
 ```sh
-python3 /path/to/esp32-local-sounds/tools/install_xiaozhi.py /path/to/xiaozhi --remove
-# If the separate example board was installed, remove it last:
-python3 /path/to/esp32-local-sounds/tools/install_example_board.py /path/to/xiaozhi --remove
+python3 tools/install_xiaozhi.py "$XIAOZHI" --target "$TARGET" --remove
+# A separately installed standalone Pocket example can now be removed:
+python3 tools/install_example_board.py "$XIAOZHI" --target esp32c3 --remove
 ```
 
-Removal verifies all affected files before changing them and refuses edits made
-since installation. It restores exact original source and removes only the files
-recorded for this package. It does not restore/deploy a binary or erase configuration.
-Rebuild your receiving firmware afterwards. A consumer that intentionally changed
-these files must review and port the reverse patch rather than force removal.
+Removal restores the original bytes only when every affected file matches the
+installation records and reviewed hashes. It refuses later edits before writing
+anything. If a consumer changed a shared file, preserve your work and review a
+manual reverse patch. To retain shared playback for another consumer, remove
+only `--part sounds`. Remove shared playback only after all its consumers are
+gone.
 
-When another local-audio feature uses the shared contract, remove only the sounds:
+With Faces present, remove Local Sounds first. This restores the exact Faces
+source, leaving its dependency lock and component in place. Rebuild for a
+Faces-only image. To remove Faces too, follow its uninstall instructions and
+rebuild a fresh pinned checkout. No in-place Faces removal is supplied by that
+package. To keep sounds only, install them in that fresh checkout.
 
-```sh
-python3 /path/to/esp32-local-sounds/tools/install_xiaozhi.py /path/to/xiaozhi --remove --part sounds
-```
-
-Retain shared glue until all consumers are removed; the installer only knows its own
-sound dependency. Future installers must coordinate that ownership explicitly.
-
-## Otto and older/future firmware
-
-The public [animated-faces package](https://github.com/joelbaby/esp32-oled-animated-faces)
-is optional. Its existing installer checks whole-file hashes and safely refuses a
-sound-first source tree. Supported source workflow: remove sounds/shared glue,
-install Otto on the pinned base, then reinstall sounds. The sound installer accepts
-the reviewed Otto CMake variant; sound removal preserves those Otto edits. These
-source transactions were tested in both directions; a combined firmware/hardware
-build remains untested. Do not force the Otto installer or replace its repository.
-
-Older/future XiaoZhi revisions and already customized firmware are **untested**.
-The installer deliberately refuses other HEADs or unknown touched files. Port the
-small host hooks in `docs/architecture.md`, retain your settings, run the focused
-tests and build for your real board. Do not remove version/hash checks as a shortcut.
+Older or future XiaoZhi revisions, other boards, and edited integration files
+require a reviewed port. The installer checks are intentionally exact.

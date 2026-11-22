@@ -1,23 +1,37 @@
 {
-  "package_version": "0.1.0",
+  "package_version": "0.2.0",
   "xiaozhi": {
     "repository": "https://github.com/78/xiaozhi-esp32",
     "version": "2.5.3",
     "commit": "addb1ed59bd71e09a6a5e0c52ad2f1c474aa8ca1",
     "dependencies_lock_sha256": "17002dda8f550d46f2d1890a62fb4c6f24326354f8dbfa036f2a1f2b503f33b8"
   },
+  "xiaozhi_v2_6": {
+    "repository": "https://github.com/78/xiaozhi-esp32",
+    "version": "2.6.0",
+    "commit": "4de00aed740595a8713b01f8332b9b2cf30685bc",
+    "targets": [
+      "esp32c3",
+      "esp32s3"
+    ],
+    "dependencies_lock_sha256": {
+      "esp32c3": "e76cbb41be47761fc7db48c302978c044e55b3d29bebba1563ee9c8fe2ad249d",
+      "esp32s3": "819185a70b1f91907cca5fa7cb687c8149d938ce38753de8eb6665ff0a31b4e5"
+    }
+  },
   "esp_idf": {
     "repository": "https://github.com/espressif/esp-idf",
     "version": "6.1 development snapshot",
     "commit": "9a97f6c54ec638111ce55cd36581b3c192f15207",
-    "existing_sdk_caveat": "Shared SDK has pre-existing optional lwIP diagnostics changes. Their feature guards are disabled and no diagnostics symbols are linked. No SDK source was changed by this package."
+    "existing_sdk_caveat": "The current builds reused source at the listed SDK pin with a clean Git status. See docs/validation.md for the historical 2.5.3 standalone build caveat."
   },
   "toolchain": {
     "riscv32-esp-elf": "esp-15.2.0_20251204 / GCC 15.2.0",
     "cmake": "4.0.3",
     "ninja": "1.12.1",
     "python": "3.12.3",
-    "host_cxx": "Ubuntu GCC 13.3.0"
+    "host_cxx": "Ubuntu GCC 13.3.0",
+    "xtensa-esp-elf": "esp-15.2.0_20251204 / GCC 15.2.0"
   },
   "tested_firmware_configuration": {
     "target": "esp32c3",
@@ -30,10 +44,51 @@
     "otto_enabled": false,
     "private_feature_enabled": false
   },
+  "firmware_profiles": [
+    {
+      "xiaozhi": "2.5.3",
+      "target": "esp32c3",
+      "standalone_board": "pocket-sounds-c3-4mb",
+      "faces_board": "oled-faces-c3-4mb",
+      "flash_mib": 4,
+      "psram_mib": 0,
+      "language": "en-US",
+      "wake_word_model": "wn9s_hiesp"
+    },
+    {
+      "xiaozhi": "2.6.0",
+      "target": "esp32c3",
+      "standalone_board": "pocket-sounds-c3-4mb",
+      "faces_board": "oled-faces-c3-4mb",
+      "flash_mib": 4,
+      "psram_mib": 0,
+      "language": "en-US",
+      "wake_word_model": "wn9s_hiesp"
+    },
+    {
+      "xiaozhi": "2.6.0",
+      "target": "esp32s3",
+      "standalone_board": "bread-compact-wifi-128x64",
+      "faces_board": "bread-compact-wifi-128x64",
+      "flash_mib": 16,
+      "psram_mib": 8,
+      "language": "en-US",
+      "wake_word_model": "wn9_hiesp"
+    }
+  ],
+  "animated_faces": {
+    "repository": "https://github.com/joelbaby/esp32-oled-animated-faces",
+    "commit": "b32f91021d41bece84ef8179a9a2c558c6837623",
+    "source_install_order": [
+      "animated-faces",
+      "shared-playback",
+      "sounds"
+    ]
+  },
   "compatibility": {
-    "otto": "source installer transactions verified; combined firmware build/hardware untested",
+    "otto": "source transactions and combined builds verified for all three firmware profiles",
     "older_future_xiaozhi": "untested, installer refuses unknown revisions",
     "other_codecs": "generated output safely unsupported until bounded implementation is supplied",
-    "hardware": "not flashed or tested"
+    "hardware": "Local Sounds requires physical validation. The separate Faces-only S3 firmware has user-confirmed animation, Hi ESP and conversation."
   }
 }

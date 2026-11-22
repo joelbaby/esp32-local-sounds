@@ -9,6 +9,7 @@ ROOT=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--build-dir',type=Path,required=True)
 p.add_argument('--checkout',type=Path,help='Installed pinned consumer for actual-source checks')
+p.add_argument('--target', choices=('esp32c3', 'esp32s3'), default='esp32c3')
 p.add_argument('--otto',type=Path,help='Existing public animated-faces source, for installer-order checks')
 a=p.parse_args();out=a.build_dir.resolve()
 if out==ROOT or ROOT in out.parents:
@@ -24,6 +25,6 @@ run(sys.executable,ROOT/'tests/check_level_edges.py')
 if a.checkout:
     run(sys.executable,ROOT/'tests/check_shared_playback.py',a.checkout,'--output',out.parent/'integration-tests')
     run(sys.executable,ROOT/'tests/check_callbacks.py',a.checkout,'--output',out.parent/'callback-tests')
-    command=[sys.executable,ROOT/'tests/check_installer.py',a.checkout,'--output',out.parent/'installer-fixture']
+    command=[sys.executable,ROOT/'tests/check_installer.py',a.checkout,'--output',out.parent/'installer-fixture','--target',a.target]
     if a.otto:command+=['--otto',a.otto]
     run(*command)

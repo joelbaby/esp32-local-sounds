@@ -1,19 +1,13 @@
 {
   "board": {
     "main/CMakeLists.txt": {
-      "before": [
-        "df37a0a9937780223f972e1a1884d01118b870a63fb6c9ced6e26116b93d5426"
-      ]
+      "df37a0a9937780223f972e1a1884d01118b870a63fb6c9ced6e26116b93d5426": "6d500c061cd4483a5726e1254c3a66224d144969ed1594397b4ffba2a8d32994"
     },
     "main/Kconfig.projbuild": {
-      "before": [
-        "0d453e08ca6dd8ff21f2c5b94677290f1a8d1ab46288c6856f4f4f2a6d101a2e"
-      ]
+      "0d453e08ca6dd8ff21f2c5b94677290f1a8d1ab46288c6856f4f4f2a6d101a2e": "cfa9a249d7fac4727ee9c1017c329431cf9129ba19696fbf095d0d3c9ac5c488"
     },
     "main/application.cc": {
-      "before": [
-        "452f87692581fa44c44f1f6e027d14911c397af39dca9e9200b543157acfd7f9"
-      ]
+      "452f87692581fa44c44f1f6e027d14911c397af39dca9e9200b543157acfd7f9": "d6970a4148d9246726ca9d0685ce37b04500bb92fb79e5522024323f51f81451"
     }
   }
 }

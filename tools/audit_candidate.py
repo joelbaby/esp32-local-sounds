@@ -8,6 +8,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 ALLOWED = set('''
 .clang-format
+.gitattributes
 .gitignore
 CMakeLists.txt
 LICENSE
@@ -27,6 +28,8 @@ examples/pocket-c3/config.h
 examples/pocket-c3/config.json
 examples/pocket-c3/patch-files.json
 examples/pocket-c3/pocket_sounds_c3.cc
+examples/pocket-c3/v2.6.0/board.patch
+examples/pocket-c3/v2.6.0/patch-files.json
 examples/render_pcm.cc
 include/local_audio_session.h
 include/local_audio_source.h
@@ -38,6 +41,11 @@ integrations/xiaozhi/local_audio_adapter.cc
 integrations/xiaozhi/patch-files.json
 integrations/xiaozhi/shared-playback.patch
 integrations/xiaozhi/sounds.patch
+integrations/xiaozhi/v2.6.0/dependencies.esp32c3.lock
+integrations/xiaozhi/v2.6.0/dependencies.esp32s3.lock
+integrations/xiaozhi/v2.6.0/patch-files.json
+integrations/xiaozhi/v2.6.0/shared-playback.patch
+integrations/xiaozhi/v2.6.0/sounds.patch
 src/axel_f_phrase.h
 src/brass_wavetables.h
 src/tone_noise_generator.cc

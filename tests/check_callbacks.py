@@ -5,6 +5,7 @@ Uses XiaoZhi's existing cJSON dependency; never downloads or copies its cache.
 """
 from pathlib import Path
 import argparse
+import re
 import subprocess
 ROOT=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser(description=__doc__)
@@ -18,12 +19,22 @@ branches=app[start:end].replace('        } else if','        if',1)+'        }'
 start=app.index('    protocol_->OnNetworkError(')
 end=app.index('    });',start)+7
 error_callback=app[start:end]
+header=(a.checkout/'main/application.h').read_text()
+event_defines='\n'.join(re.findall(r'^#define MAIN_EVENT_.*$',header,re.M))
+loop=app[app.index('void Application::Run()'):app.index('void Application::HandleNetworkConnectedEvent()')]
+dispatchers='\n'.join(re.findall(
+    r'^        if \(.*(?:MAIN_EVENT_GENERATED_AUDIO|MAIN_EVENT_PROTOCOL_PENDING).*\n.*\n(?:        }\n)?',
+    loop,re.M))
+assert 'HandleLocalPlaybackEvent();' in dispatchers
+mask=loop[loop.index('const EventBits_t ALL_EVENTS ='):loop.index('while (true)')]
+button=app[app.index('void Application::HandleToggleChatEvent()'):].split('    auto state = GetDeviceState();',1)[0]+'}\n'
 # Extend the same fake platform used by adapter tests. Production callback bodies
 # below are extracted verbatim, so their guards are exercised at receive/execute.
 support=(ROOT/'tests/support/application.h').read_text()
-support=support.replace('struct Protocol {','struct Protocol {\n    std::function<void(const std::string&)> error_callback;\n    void OnNetworkError(std::function<void(const std::string&)> fn) { error_callback=std::move(fn); }')
+support=support.replace('#define MAIN_EVENT_GENERATED_AUDIO 32768', event_defines)
+support=support.replace('struct Protocol {','struct Protocol {\n    unsigned pending_calls=0;\n    void ProcessPending() { ++pending_calls; }\n    std::function<void(const std::string&)> error_callback;\n    void OnNetworkError(std::function<void(const std::string&)> fn) { error_callback=std::move(fn); }')
 support=support.replace('class Application {','struct cJSON;\nclass Application {')
-support=support.replace('    void HandleLocalPlaybackEvent();','    void Incoming(const cJSON*);\n    void InstallErrorCallback();\n    bool aborted_=false;\n    void HandleLocalPlaybackEvent();')
+support=support.replace('    void HandleLocalPlaybackEvent();','    void Incoming(const cJSON*);\n    void InstallErrorCallback();\n    unsigned DispatchEvents(unsigned);\n    void HandleToggleChatEvent();\n    bool aborted_=false;\n    void HandleLocalPlaybackEvent();')
 (a.output/'application.h').write_text(support)
 (a.output/'board.h').write_text((ROOT/'tests/support/board.h').read_text().replace('struct Board {','''struct Display {
     unsigned assistant=0,user=0;
@@ -43,7 +54,7 @@ fixture='''
 #include <cstring>
 #include <cstdio>
 #define ESP_LOGI(...) ((void)0)
-#define MAIN_EVENT_ERROR 2
+using EventBits_t = unsigned;
 using TextGlyph=int;
 struct TextGlyphPayload { static bool Parse(const cJSON*,std::vector<int>&,uint8_t&) {return false;} };
 void Application::Incoming(const cJSON* root) {
@@ -52,6 +63,13 @@ void Application::Incoming(const cJSON* root) {
 '''+branches+'''\n}
 void Application::InstallErrorCallback() {
 '''+error_callback+'''\n}
+unsigned Application::DispatchEvents(unsigned bits) {
+'''+mask+'''
+    assert((bits & ALL_EVENTS) == bits);
+'''+dispatchers+'''
+    return ALL_EVENTS;
+}
+'''+button+'''
 void Incoming(Application& a,const char* json) {
     auto* root=cJSON_Parse(json);assert(root);a.Incoming(root);cJSON_Delete(root);
 }
@@ -64,6 +82,27 @@ void Finish(Application& a) {
     a.HandleLocalPlaybackEvent();a.Pump();
 }
 int main(){
+    {
+     Application a; tone_noise::Parameters p; p.duration_ms=1000; events=0;
+     a.RequestGeneratedAudio(p);
+     assert(events && !a.generated_audio_session_);
+#ifdef MAIN_EVENT_PROTOCOL_PENDING
+     a.DispatchEvents(MAIN_EVENT_PROTOCOL_PENDING);
+     assert(a.protocol_->pending_calls==1 && !a.generated_audio_session_);
+#endif
+     a.DispatchEvents(events);
+     assert(a.generated_audio_session_ && !a.audio_service_.mic);
+#ifdef MAIN_EVENT_PROTOCOL_PENDING
+     assert(a.protocol_->pending_calls==1);
+#endif
+     a.audio_service_.OutputChunk();
+     events=0; a.HandleToggleChatEvent(); assert(events);
+     a.DispatchEvents(events);
+     a.audio_service_.OutputChunk();
+     assert(!a.audio_service_.IsLocalAudioActive());
+     Finish(a);
+     assert(a.state==kDeviceStateListening && a.audio_service_.mic);
+    }
     auto& display=Board::GetInstance().display;
     {Application a;
      Incoming(a,R"({"type":"tts","state":"start"})");
@@ -107,7 +146,7 @@ int main(){
      a.StopLocalPlayback();a.HandleLocalPlaybackEvent();Finish(a);
      assert(a.state==kDeviceStateIdle && a.protocol_->starts==0 && !a.audio_service_.mic);
     }
-    std::puts("Actual callback branches: stale queued TTS, post-resume old TTS, fresh STT/TTS burst, synchronous error cancellation passed");
+    std::puts("Installed event and callback branches: playback dispatch, button stop/resume, stale TTS, fresh STT/TTS, and network error passed");
 }
 '''
 # Fake SetDeviceState/SetListeningMode for TTS stop's configured mode.

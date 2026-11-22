@@ -1,0 +1,2 @@
+# Unified patches retain the exact upstream context and its whitespace.
+*.patch whitespace=-blank-at-eol

@@ -63,7 +63,10 @@ pause, epoch-guarded STT/TTS callbacks, physical stop, reset/network cancellatio
 and deferred listening resume. Error callbacks can run synchronously during a
 protocol send: they disable resume and post an event, avoiding recursive locking.
 Display status uses the existing generic Display interface and works with
-`NoDisplay`; no Otto headers are included.
+`NoDisplay`. The 2.6.0 adapter assigns local playback a separate main-loop bit
+from the upstream protocol-pending event. Network error/disconnect and
+physical stop-listening handling can cancel before local completion is serviced.
+The original 2.5.3 event routing remains intact.
 
 ## Output contract and preserved settings
 
@@ -82,9 +85,9 @@ deadline overrun return failure rather than aborting. Short/error/over-deadline 
 full-buffer vector conversion and error policy; its mutex type is shared with the
 bounded generated path.
 
-Only `NoAudioCodec`-based hardware is currently supported by this adapter. Other
-codecs fail generated output safely until a bounded implementation is supplied
-and tested. A build for another codec is not proof of working generated playback.
+Both the S3 stock simplex codec and C3 example duplex codec inherit the checked
+`NoAudioCodec` output. Other codecs fail generated output safely until a bounded
+implementation is supplied and tested.
 
 Two waiting PCM frames and the upstream 20 compressed decode packets remain
 unchanged. The installer touches no sdkconfig defaults, Wi-Fi settings, microphone
@@ -95,10 +98,11 @@ still needs hardware validation.
 
 ## Optional features
 
-The Otto package touches display code, Kconfig and a different CMake section.
-Reviewed source installation/removal transactions preserve those changes. Its
-installer requires pristine touched hashes, so use the documented remove/install/
-reinstall order. Combined firmware and physical behavior remain untested.
+The pinned Animated Faces package touches display code, Kconfig and a different
+CMake section. Install it first and remove Local Sounds first. The sound
+installer checks the exact reviewed CMake bytes for that composition.
+See [installation](installation.md#install-with-animated-faces) and
+[validation](validation.md) for the supported builds and limits.
 
 A future private playback feature must reuse the shared source/session contract,
 install its private producer/assets separately and coordinate shared-glue ownership.

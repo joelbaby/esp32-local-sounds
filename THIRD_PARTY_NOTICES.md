@@ -4,9 +4,10 @@ The portable generator implementation, example, tests, original generated
 waveform tables and adapter are offered under the MIT license in `LICENSE`.
 The separately marked musical fixture is excluded from that license.
 
-The XiaoZhi integration patch adapts existing MIT-licensed source from
+The XiaoZhi integration patches adapt existing MIT-licensed source from
 https://github.com/78/xiaozhi-esp32 at
-`addb1ed59bd71e09a6a5e0c52ad2f1c474aa8ca1`.
+`addb1ed59bd71e09a6a5e0c52ad2f1c474aa8ca1` and
+`4de00aed740595a8713b01f8332b9b2cf30685bc`.
 Its upstream notices are preserved in `LICENSES/XiaoZhi-MIT.txt`. The upstream
 project and its managed components remain separate dependencies with their own
 licenses; their complete code, assets and toolchains are not redistributed here.
