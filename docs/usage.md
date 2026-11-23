@@ -72,7 +72,14 @@ call `Generator::Start` and render into caller-owned `int16_t` storage. Call
 `Playback` adds one pending request, replacement and commit-after-write semantics.
 Serialize it externally. Failed/short output must call `Fail`, never `Commit`.
 
-The play description maps “XLF”, “X L F” and “Axel F” to `axel_f`.
+The play tool accepts `axel_f` and spoken variants including “Axle F”, “XL F”,
+“X L F”, “XLF”, “ex el ef” and “Excel F”. The sounds installer exports
+`main/audio/axel_f_command.h` for local command handlers. Call
+`tone_noise::IsAxelFCommand(text)` with a transcript or a normalized command.
+The matcher accepts a standalone name or a request beginning with “play”,
+“start” or “generate”, followed by an optional “the”, the name and optional
+playback parameters. It ignores ASCII case and treats punctuation as word
+separators. Questions such as “what is Axel F?” leave playback untouched.
 “Stop listening” is exposed through the existing `StopListening()` action;
 its firmware behavior is unchanged. In particular, it does not end ordinary
 speech already in progress. Both phrases depend on cloud transcription and

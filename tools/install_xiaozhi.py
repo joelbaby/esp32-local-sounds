@@ -22,6 +22,7 @@ PARTS = {
         "integrations/xiaozhi/local_audio_adapter.cc": "main/audio/local_audio_adapter.cc",
     },
     "sounds": {
+        "include/axel_f_command.h": "main/audio/axel_f_command.h",
         "include/tone_noise_generator.h": "main/audio/tone_noise_generator.h",
         "src/tone_noise_generator.cc": "main/audio/tone_noise_generator.cc",
         "src/brass_wavetables.h": "main/audio/brass_wavetables.h",

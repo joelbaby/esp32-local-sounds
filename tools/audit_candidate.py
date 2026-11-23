@@ -31,6 +31,7 @@ examples/pocket-c3/pocket_sounds_c3.cc
 examples/pocket-c3/v2.6.0/board.patch
 examples/pocket-c3/v2.6.0/patch-files.json
 examples/render_pcm.cc
+include/axel_f_command.h
 include/local_audio_session.h
 include/local_audio_source.h
 include/tone_noise_generator.h

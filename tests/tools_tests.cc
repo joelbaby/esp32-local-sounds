@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include "application.h"
+#include "axel_f_command.h"
 #include "board.h"
 #include "mcp_server.h"
 #define CHECK(x)                                                 \
@@ -13,6 +14,13 @@
     } while (0)
 void RegisterGeneratedAudioTools(McpServer& server);
 int main() {
+    for (auto command : {"Axel F", "Axle F!", "AXEL_F", "XLF", "X.L.F.", "XL F", "Axel ef", "Axle eff",
+                         "generate ex el ef", "start the Excel F", "play the Axel F for 2 seconds"})
+        CHECK(tone_noise::IsAxelFCommand(command));
+    for (auto command : {"", "what is Axel F?", "don't play Axel F", "play not Axel F", "generate Excel file",
+                         "Axel F is a movie song", "play Axel fixed", "start the axle fan", "XLF2"})
+        CHECK(!tone_noise::IsAxelFCommand(command));
+
     McpServer server;
     RegisterGeneratedAudioTools(server);
     CHECK(server.tools.size() == 4);
@@ -38,6 +46,7 @@ int main() {
     app.HandleGeneratedAudioEvent();
     CHECK(app.state == kDeviceStateIdle);
     CHECK(codec.volume == 37 && codec.volume_set_calls == 0);
+    args.Set("kind", std::string("X.L.F."));
     args.Set("duration_ms", 200);
     CHECK(play.callback(args).value().find("accepted") != std::string::npos);
     app.HandleGeneratedAudioEvent();
