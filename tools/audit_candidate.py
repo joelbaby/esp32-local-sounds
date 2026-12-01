@@ -47,6 +47,9 @@ integrations/xiaozhi/v2.6.0/dependencies.esp32s3.lock
 integrations/xiaozhi/v2.6.0/patch-files.json
 integrations/xiaozhi/v2.6.0/shared-playback.patch
 integrations/xiaozhi/v2.6.0/sounds.patch
+integrations/xiaozhi/v2.6.0/s3/compressed-playback.patch
+integrations/xiaozhi/v2.6.0/s3/copied-files.json
+integrations/xiaozhi/v2.6.0/s3/patch-files.json
 src/axel_f_phrase.h
 src/brass_wavetables.h
 src/tone_noise_generator.cc

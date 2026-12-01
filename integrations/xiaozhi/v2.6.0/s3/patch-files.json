@@ -1,0 +1,44 @@
+{
+  "shared-playback": {
+    "main/CMakeLists.txt": {
+      "4c1533f4faec3ddcfd23048bbab42a0f555112176b41e7c218f0c836e4b0cd0b": "1866806bbf1ab9e854b59592a57580c9e7e44f68f0ae4610dba9243601148aca",
+      "02a88369f47cf8e9474f4ab003325a1c29f3f8314c12c4171f336d0713dd972b": "effdff0057a36d2f4421c20476cfc324a52af3c809fdd5f52cb85b73e021bbef"
+    },
+    "main/application.cc": {
+      "0003c6b7f76c0edfbbda7280704c558249bb371174635fc4cd31bbb8d9f89380": "fc39f7ffd556cd6991c4183d7828976de47c4a74a1d82c9df1c0250c621c81d5"
+    },
+    "main/application.h": {
+      "5ac947ad721c825dbd506eca6e732632da83f4f89db43f83eae25dbb01e9c252": "95a8453a13cbfc9b108b02dad5ac011892caa000c86c739efa67e199c1196821"
+    },
+    "main/audio/audio_codec.cc": {
+      "2dafab53ce88f6aa66ff0cc51eb23da73dac8f034276636c3cf491e304443072": "06abb92c7215a505aadfc25e3ac3533063f6cfbd6987989470b12589b8a7e557"
+    },
+    "main/audio/audio_codec.h": {
+      "6f6d681762a9f5c556fe45de69df92f29c39b116dad82e8a9f7ea5c88cd95858": "a00da6ed97f77bfb213f43315fe3aeff82b7219aeb5201a6121b1784d28527a7"
+    },
+    "main/audio/audio_service.cc": {
+      "956f1c1228648036ff582e768b1a09c4c7e811e2500885a9a91ada6debf0e1d1": "a1487704a08fd7347563502a0f9075419527e7d594f3a3a7df64f5ae0b76b97b"
+    },
+    "main/audio/audio_service.h": {
+      "ac09ce91a4a83129efeaa611501d74e100c6d103d4c203d83aaef9fd8a8ebb94": "bf5366d5cd3766aa170d1d2ba8ee8c3f914ac219f287a64c9535127cc1527913"
+    },
+    "main/audio/codecs/no_audio_codec.cc": {
+      "4e9d0f9325e9d39b8791f39dcd2952236be5ec4fbf8bd940b825044d21b6cc81": "80a8936b31bd476c829236cbf9d7426861a07b46d4e095568c24891fa011f26a"
+    },
+    "main/audio/codecs/no_audio_codec.h": {
+      "5c8e83d329ebabd796306a931787b4003828dff21b57b491d8a24813feb136bf": "4673cb7d93d866f0075dc7e14558e0c91acbb6e6d32cde18657ffe5b89ee7dc5"
+    }
+  },
+  "sounds": {
+    "main/CMakeLists.txt": {
+      "1866806bbf1ab9e854b59592a57580c9e7e44f68f0ae4610dba9243601148aca": "974ce230d28fcd389461d9e350b232c6a7a339ab35bb72080f1fdc3c1c22e1a5",
+      "effdff0057a36d2f4421c20476cfc324a52af3c809fdd5f52cb85b73e021bbef": "ad4a17a0c0454171bf8fd7ab22745f0ea93f5a1c5056750c68b2523c047be80c"
+    },
+    "main/application.cc": {
+      "fc39f7ffd556cd6991c4183d7828976de47c4a74a1d82c9df1c0250c621c81d5": "4eff056a44016f228033922e5a10f482d46a4815dd643f9c03acb2759f1bea40"
+    },
+    "main/application.h": {
+      "95a8453a13cbfc9b108b02dad5ac011892caa000c86c739efa67e199c1196821": "617a685b4842989f16ae0492078dbf574fcecdc2b52c624147597f6cda02b7cc"
+    }
+  }
+}

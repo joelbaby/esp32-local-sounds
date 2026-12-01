@@ -89,11 +89,13 @@ def check_target(checkout, target):
             raise ValueError(f"Target mismatch: {name} does not select {target}")
     for part in (*PARTS, "board"):
         data = read(safe_path(checkout, marker_name(part)))
-        if data is not None and json.loads(data).get("target", target) != target:
+        default_target = None if target == "esp32s3" else target
+        if data is not None and json.loads(data).get("target", default_target) != target:
             raise ValueError(f"Target mismatch: {part} is installed for another target")
 
 
-def stage_install(stage, part, directory, records, copies, target, get):
+def stage_install(stage, part, directory, records, copies, target, get,
+                  expected_copies=None, extension=None):
     marker = marker_name(part)
     if get(marker) is not None:
         raise ValueError(f"{part} already installed; do not overwrite installation records")
@@ -113,23 +115,33 @@ def stage_install(stage, part, directory, records, copies, target, get):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(original)
     git(stage, "apply", "--whitespace=nowarn", str(directory / f"{part}.patch"))
+    added = {destination: (ROOT / source).read_bytes() for source, destination in copies.items()}
+    if extension is not None:
+        for name, data in added.items():
+            file = stage / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
+        git(stage, "apply", "--whitespace=nowarn", str(extension))
+        added = {name: (stage / name).read_bytes() for name in added}
+    copied = {name: digest(data) for name, data in added.items()}
+    if expected_copies is not None and copied != expected_copies:
+        raise ValueError("Installed copy inventory mismatch: " + part)
     patched = {name: (stage / name).read_bytes() for name in records}
     for name, data in patched.items():
         if digest(data) != records[name][digest(originals[name])]:
             raise ValueError("Installed patch hash mismatch: " + name)
-    added = {destination: (ROOT / source).read_bytes() for source, destination in copies.items()}
     record = {
         "format": 1,
         "part": part,
         "target": target,
         "originals": {name: data.decode() for name, data in originals.items()},
         "after": {name: digest(data) for name, data in patched.items()},
-        "copied": {name: digest(data) for name, data in added.items()},
+        "copied": copied,
     }
     return patched | added | {marker: (json.dumps(record, indent=2) + "\n").encode()}
 
 
-def stage_remove(part, records, copies, get):
+def stage_remove(part, records, copies, get, expected_copies=None):
     marker = marker_name(part)
     record_bytes = get(marker)
     if record_bytes is None:
@@ -141,6 +153,8 @@ def stage_remove(part, records, copies, get):
                 or originals.keys() != records.keys() or record["after"].keys() != records.keys()
                 or record["copied"].keys() != set(copies.values())):
             raise ValueError("Invalid installation file inventory")
+        if expected_copies is not None and record["copied"] != expected_copies:
+            raise ValueError("Invalid copied digests: " + part)
         for name, data in originals.items():
             if records[name].get(digest(data)) != record["after"][name]:
                 raise ValueError("Invalid original or patched digest: " + name)
@@ -197,9 +211,22 @@ def publish(checkout, stage, changes, originals):
         raise
 
 
+def select_s3_contract(directory, get):
+    release = directory / "s3"
+    inventories = json.loads((release / "copied-files.json").read_text())
+    receipt = get(marker_name("shared-playback"))
+    if receipt is None:
+        return release, inventories["compressed"], inventories["sounds"]
+    copied = json.loads(receipt).get("copied")
+    if copied == inventories["pcm"]:
+        return directory, inventories["pcm"], inventories["sounds"]
+    if copied == inventories["compressed"]:
+        return release, inventories["compressed"], inventories["sounds"]
+    raise ValueError("Invalid shared-playback copied digests")
+
+
 def transact(checkout, directory, target, parts, copies, remove):
     check_target(checkout, target)
-    records = json.loads((directory / "patch-files.json").read_text())
     originals, changes = {}, {}
 
     def get(name):
@@ -207,11 +234,21 @@ def transact(checkout, directory, target, parts, copies, remove):
             originals[name] = read(safe_path(checkout, name))
         return changes.get(name, originals[name])
 
+    contract = directory
+    expected = {}
+    extension = None
+    if target == "esp32s3":
+        contract, expected["shared-playback"], expected["sounds"] = select_s3_contract(directory, get)
+        if contract != directory:
+            extension = contract / "compressed-playback.patch"
+    records = json.loads((contract / "patch-files.json").read_text())
+
     if parts == ["sounds"] and not remove:
         if get(marker_name("shared-playback")) is None:
             raise ValueError("Install shared-playback first")
         # A standalone sounds install also checks the existing playback layer.
-        stage_remove("shared-playback", records["shared-playback"], copies["shared-playback"], get)
+        stage_remove("shared-playback", records["shared-playback"], copies["shared-playback"], get,
+                     expected.get("shared-playback"))
     if parts == ["shared-playback"] and remove and get(marker_name("sounds")) is not None:
         raise ValueError("Remove sounds first; shared host glue is still in use")
 
@@ -219,9 +256,10 @@ def transact(checkout, directory, target, parts, copies, remove):
         stage = Path(temporary)
         for part in parts:
             if remove:
-                update = stage_remove(part, records[part], copies[part], get)
+                update = stage_remove(part, records[part], copies[part], get, expected.get(part))
             else:
-                update = stage_install(stage / part, part, directory, records[part], copies[part], target, get)
+                update = stage_install(stage / part, part, directory, records[part], copies[part], target, get,
+                                       expected.get(part), extension if part == "shared-playback" else None)
             changes.update(update)
         publish(checkout, stage, changes, originals)
 

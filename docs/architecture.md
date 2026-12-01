@@ -68,6 +68,37 @@ from the upstream protocol-pending event. Network error/disconnect and
 physical stop-listening handling can cancel before local completion is serviced.
 The original 2.5.3 event routing remains intact.
 
+## Optional compressed sources on XiaoZhi 2.6.0 S3
+
+The installer extends the firmware's copy of `local_audio::Source` with
+defaulted compressed-source methods. The standalone portable header and
+generator builds continue to use standard C++ headers. In firmware, packets
+use XiaoZhi's `AudioStreamPacket` type.
+
+A compressed producer opts in with `Compressed()`, advertises work through
+`CanDecode()`, and transfers one packet with `TakePacket()`. The existing
+decoder and sole output task report `Decoded()` and `Written()` after their
+respective operations. `ResetBeforeDecode()` can mark a new Opus history and
+`PlaybackEpoch()` reports the playback generation at admission. Every
+successful compressed admission gets a new source epoch, including replacement
+using the same source object. Completions from a previous admission skip the
+source callbacks and leave the current PCM queue intact. A rejected update
+keeps the current source epoch. `Poll()` reports whether the PCM queue, decoder
+and writer have all drained. Sources
+own their status, failure and packet state. Hooks run under the audio queue
+mutex and must return promptly. Return a stable string from `DisplayStatus()`
+if the application should show a producer-specific display status.
+
+A source that keeps the current server turn may opt in with
+`KeepServerTurn()` and receive incoming packets and TTS boundaries via
+`Capture()` and `Tts()`. Channel closure cancels that turn. Only return
+success from `Capture()` for packets handled by the source. Stop invalidates
+queued decode work and keeps the source epoch so outstanding operations can
+retire resources and report drain. Release checks ownership and drain under the
+queue mutex. It keeps an inactive compressed owner while PCM is queued or the
+decoder or writer is still in flight. Public synthesis continues to render at
+most 240 samples per write through its existing PCM path.
+
 ## Output contract and preserved settings
 
 `AudioCodec::OutputGeneratedData` defaults to a safe unsupported result. A codec
@@ -80,8 +111,8 @@ the ordinary unbounded/fatal `EnableOutput` path. In the pinned driver,
 `i2s_channel_enable` has an internal mutex without a timeout; all runtime TX-handle
 operations are serialized by the codec's outer timed mutex, so no other TX operation
 can own that internal mutex after it is acquired. Channel-enable failure and a
-deadline overrun return failure rather than aborting. Short/error/over-deadline results fail playback. There is no persistent
-180-int32 scratch array or 720-byte chunking. Normal speech retains its original
+deadline overrun return failure rather than aborting. Short/error/over-deadline results fail playback. On the S3 compressed path
+the same checked conversion accepts a decoder-sized PCM frame. Normal speech retains its original
 full-buffer vector conversion and error policy; its mutex type is shared with the
 bounded generated path.
 
@@ -129,3 +160,18 @@ is changed, and no per-frame allocation is added. Epoch checks prevent an old
 activity indication from unlocking a later local session. Silence/noise alone
 never unlocks the guard. Thresholds and noise behavior need hardware validation;
 continuous noise or a missing quiet interval may require manual fresh listening.
+
+## Native S3 composition review — 1 December 2026
+
+Independent Standards and Specification reviews passed the corrected source tree
+`c6746f2d778def4f171e5999c798da235a65b6a0`. Review found two gaps in the newly
+exported compressed-source contract: release could precede decoder/queue drain,
+and an older completion could affect a replacement on the same source object.
+The correction gives each successful compressed admission a fresh epoch and
+checks drain at release, while preserving completion after Stop.
+
+Eight targeted lifecycle scenarios, the complete public and private consumer host
+suites, four native installer combinations, public payload audit and historical
+C3/S3 installer paths passed. The private consumer's policy, resource choices and
+asset remain unchanged. Final firmware and remote profile acceptance are separate
+delivery checks; host checks do not establish hardware acceptance.
