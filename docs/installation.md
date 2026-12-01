@@ -29,6 +29,20 @@ contract without the generator implementation or MCP sound tools. Add
 `--part sounds` afterwards if desired. The [playback contract](architecture.md)
 describes the producer interface.
 
+On a fresh XiaoZhi 2.6.0 S3 checkout, the shared layer includes the optional
+compressed-source hooks. The shared-only command is:
+
+```sh
+python3 tools/install_xiaozhi.py "$XIAOZHI" --target esp32s3 --part shared-playback
+```
+
+This works on the stock S3 base and after the pinned Animated Faces installer.
+The C3 targets use the original PCM contract. A reviewed earlier S3 PCM
+installation from `e7cca7467af305059e715fd01df845749a5c1925` can still accept
+the optional sounds layer and be removed with this installer. To switch it
+to the compressed contract, remove its consumers and shared layer before
+installing again.
+
 The `.local-sounds-*.json` files preserve originals and verify file ownership
 during removal. Keep them in the firmware checkout. Re-running the installer
 refuses an existing layer. Use `--remove` before replacing an installation.

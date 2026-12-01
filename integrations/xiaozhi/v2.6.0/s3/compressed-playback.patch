@@ -1,0 +1,421 @@
+--- a/main/application.cc
++++ b/main/application.cc
+@@ -326,4 +326,7 @@
+ 
+         if (bits & MAIN_EVENT_CLOCK_TICK) {
++            audio_service_.PollLocalAudio();
++            if (const auto* status = audio_service_.LocalAudioDisplayStatus())
++                Board::GetInstance().GetDisplay()->SetStatus(status);
+             clock_ticks_++;
+             auto display = Board::GetInstance().GetDisplay();
+@@ -620,8 +623,10 @@
+         generated_resume_allowed_.store(false);
+         last_error_message_ = message;
++        audio_service_.CancelLocalAudioOnChannelClose();
+         xEventGroupSetBits(event_group_, MAIN_EVENT_ERROR);
+     });
+ 
+     protocol_->OnIncomingAudio([this](std::unique_ptr<AudioStreamPacket> packet) {
++        if (audio_service_.CaptureLocalAudio(packet)) return;
+         if (!generated_audio_session_.load() && GetDeviceState() == kDeviceStateSpeaking) {
+             audio_service_.PushPacketToDecodeQueue(std::move(packet));
+@@ -642,4 +647,7 @@
+         const auto epoch = generated_audio_epoch_.load();
+         board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
++        // Retained audio belongs to the originating channel.
++        if (audio_service_.CancelLocalAudioOnChannelClose())
++            generated_resume_allowed_.store(false);
+         Schedule([this, epoch]() {
+             if (generated_audio_session_.load() || generated_audio_epoch_.load() != epoch) return;
+@@ -691,4 +699,9 @@
+             });
+         } else if (strcmp(type->valuestring, "tts") == 0) {
++            const auto local_tts_state = cJSON_GetObjectItem(root, "state");
++            if (cJSON_IsString(local_tts_state) &&
++                (strcmp(local_tts_state->valuestring, "start") == 0 ||
++                 strcmp(local_tts_state->valuestring, "stop") == 0) &&
++                audio_service_.LocalAudioTts(strcmp(local_tts_state->valuestring, "start") == 0)) return;
+             if (generated_audio_session_.load())
+                 return;
+@@ -866,8 +879,5 @@
+ 
+ void Application::HandleToggleChatEvent() {
+-    if (generated_audio_session_.load()) {
+-        StopLocalPlayback();
+-        return;
+-    }
++    if (CancelLocalPlaybackForManualEvent()) return;
+     auto state = GetDeviceState();
+ 
+@@ -934,8 +944,5 @@
+ 
+ void Application::HandleStartListeningEvent() {
+-    if (generated_audio_session_.load()) {
+-        StopLocalPlayback();
+-        return;
+-    }
++    if (CancelLocalPlaybackForManualEvent()) return;
+     auto state = GetDeviceState();
+ 
+@@ -975,5 +982,5 @@
+ void Application::HandleStopListeningEvent() {
+     generated_resume_allowed_.store(false);
+-    if (generated_audio_session_.load()) { StopLocalPlayback(); return; }
++    if (CancelLocalPlaybackForManualEvent()) return;
+     if (GetDeviceState() == kDeviceStateConnecting && local_awaiting_user_.load()) {
+         SetDeviceState(kDeviceStateIdle);
+@@ -1112,5 +1119,6 @@
+         audio_service_.EnableVoiceProcessing(false);
+         audio_service_.EnableWakeWordDetection(false);
+-        display->SetStatus("Local sound - button stops");
++        const auto* status = audio_service_.LocalAudioDisplayStatus();
++        display->SetStatus(status ? status : "Local sound - button stops");
+         return;
+     }
+--- a/main/application.h
++++ b/main/application.h
+@@ -162,4 +162,5 @@
+     std::function<bool(uint32_t, uint32_t)> local_configure_;
+     void HandleLocalPlaybackEvent();
++    bool CancelLocalPlaybackForManualEvent();
+     void ResumeListeningAfterLocalPlayback(uint32_t epoch);
+     void ObserveLocalVoiceActivity();
+--- a/main/audio/audio_service.cc
++++ b/main/audio/audio_service.cc
+@@ -337,5 +337,5 @@
+         std::unique_lock<std::mutex> lock(audio_queue_mutex_);
+         audio_queue_cv_.wait(lock, [this]() {
+-            return (local_source_ && local_source_->active()) || !audio_playback_queue_.empty() ||
++            return (local_source_ && !local_source_->Compressed() && local_source_->active()) || !audio_playback_queue_.empty() ||
+                    service_stopped_.load();
+         });
+@@ -344,5 +344,5 @@
+         }
+ 
+-        if ((local_source_ && local_source_->active())) {
++        if ((local_source_ && !local_source_->Compressed() && local_source_->active())) {
+             generated_pcm.resize(240);
+             generated_pcm.resize(
+@@ -387,5 +387,5 @@
+             esp_timer_stop(audio_power_timer_);
+             esp_timer_start_periodic(audio_power_timer_, AUDIO_POWER_CHECK_INTERVAL_MS * 1000);
+-            codec_->EnableOutput(true);
++            if (!task.local_packet_source) codec_->EnableOutput(true);
+         }
+ 
+@@ -394,7 +394,7 @@
+         }
+ 
+-        codec_->OutputData(task.pcm);
+-
+-        /* Update the last output time */
++        bool local_write_ok = true;
++        if (task.local_packet_source) local_write_ok = codec_->OutputGeneratedData(task.pcm);
++        else codec_->OutputData(task.pcm);
+         last_output_time_ = std::chrono::steady_clock::now();
+         debug_statistics_.playback_count++;
+@@ -412,8 +412,20 @@
+ #endif
+         output_in_flight_ = false;
++        if (task.local_packet_source && local_source_ == task.local_packet_source &&
++            local_source_epoch_ == task.local_packet_epoch) {
++            local_source_->Written(local_write_ok);
++            if (!local_write_ok) {
++                ++playback_generation_;
++                audio_playback_queue_.clear();
++            }
++            local_source_->Poll(LocalOutputDrainedLocked());
++        }
++        const bool notify_local = local_source_ && local_source_->Compressed() &&
++                                  !local_source_->active();
+         notify_drained = MarkPlaybackDrainedLocked();
+         audio_queue_cv_.notify_all();
+         lock.unlock();
+ 
++        if (notify_local && callbacks_.on_local_audio_finished) callbacks_.on_local_audio_finished();
+         if (notify_drained && callbacks_.on_playback_drained) {
+             callbacks_.on_playback_drained();
+@@ -429,5 +441,6 @@
+         audio_queue_cv_.wait(lock, [this]() {
+             return service_stopped_.load() || !audio_encode_queue_.empty() ||
+-                   (!audio_decode_queue_.empty() &&
++                   (((!local_source_ && !audio_decode_queue_.empty()) ||
++                     (local_source_ && local_source_->CanDecode())) &&
+                     audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE);
+         });
+@@ -437,8 +450,13 @@
+ 
+         /* Decode the audio from decode queue */
+-        if (!audio_decode_queue_.empty() &&
++        if (((!local_source_ && !audio_decode_queue_.empty()) ||
++             (local_source_ && local_source_->CanDecode())) &&
+             audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE) {
+-            auto packet = std::move(audio_decode_queue_.front());
+-            audio_decode_queue_.pop_front();
++            auto* packet_source = local_source_;
++            const auto packet_epoch = local_source_epoch_;
++            auto packet = packet_source ? packet_source->TakePacket() : std::move(audio_decode_queue_.front());
++            if (!packet_source) audio_decode_queue_.pop_front();
++            if (!packet) continue;
++            const bool reset_source_decoder = packet_source && packet_source->ResetBeforeDecode();
+             decode_in_flight_ = true;
+             const uint32_t generation = playback_generation_;
+@@ -448,4 +466,6 @@
+             AudioTask task;
+             task.type = kAudioTaskTypeDecodeToPlaybackQueue;
++            task.local_packet_source = packet_source;
++            task.local_packet_epoch = packet_epoch;
+             task.timestamp = packet->timestamp;
+             task.playback_id = packet->playback_id;
+@@ -469,4 +489,7 @@
+                 esp_audio_dec_info_t dec_info = {};
+                 std::unique_lock<std::mutex> decoder_lock(decoder_mutex_);
++                if (reset_source_decoder) {
++                    esp_opus_dec_reset(opus_decoder_);
++                }
+                 auto ret = esp_opus_dec_decode(opus_decoder_, &raw, &out_frame, &dec_info);
+                 decoder_lock.unlock();
+@@ -494,10 +517,21 @@
+             }
+ 
++            // Free encoded input before retiring retained vector-capacity accounting.
++            packet.reset();
+             lock.lock();
++            const bool current_source = local_source_ == packet_source &&
++                                        (!packet_source || local_source_epoch_ == packet_epoch);
++            if (packet_source && current_source) packet_source->Decoded(decoded);
++            if (packet_source && current_source && !decoded) {
++                ++playback_generation_;
++                audio_playback_queue_.clear();
++            }
+             if (decoded && generation == playback_generation_ && !service_stopped_.load() &&
+-                !local_source_) {
++                current_source && (!packet_source || packet_source->active()))
++            {
+                 audio_playback_queue_.push_back(std::move(task));
+             }
+             decode_in_flight_ = false;
++            if (packet_source && current_source) packet_source->Poll(LocalOutputDrainedLocked());
+             debug_statistics_.decode_count++;
+             const bool notify_drained = MarkPlaybackDrainedLocked();
+@@ -577,5 +611,7 @@
+ 
+ void AudioService::SetDecodeSampleRate(int sample_rate, int frame_duration) {
+-    if (decoder_sample_rate_ == sample_rate && decoder_duration_ms_ == frame_duration) {
++    // A failed allocation leaves the previously cached format, but no decoder.
++    if (opus_decoder_ != nullptr && decoder_sample_rate_ == sample_rate &&
++        decoder_duration_ms_ == frame_duration) {
+         return;
+     }
+@@ -853,4 +889,5 @@
+         std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+         ++playback_generation_;
++        if (local_source_ && local_source_->Compressed()) local_source_->Stop();
+         std::unique_lock<std::mutex> decoder_lock(decoder_mutex_);
+         if (opus_decoder_ != nullptr) {
+@@ -940,6 +977,9 @@
+         return false;
+-    if (local_source_ != &source) ++local_source_epoch_;
++    // A compressed replacement retires old callbacks. Stop alone keeps them
++    // eligible to retire resources and report drain for the same admission.
++    if (local_source_ != &source || source.Compressed()) ++local_source_epoch_;
+     local_source_ = &source;
+     ++playback_generation_;
++    source.PlaybackEpoch(playback_generation_);
+     audio_decode_queue_.clear();
+     audio_playback_queue_.clear();
+@@ -951,10 +991,21 @@
+ void AudioService::StopLocalAudio(local_audio::Source* expected) {
+     std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+-    if (local_source_ && (!expected || local_source_ == expected)) local_source_->Stop();
++    if (local_source_ && (!expected || local_source_ == expected)) {
++        local_source_->Stop();
++        if (local_source_->Compressed()) {
++            ++playback_generation_;
++            audio_playback_queue_.clear();
++            local_source_->Poll(LocalOutputDrainedLocked());
++        }
++    }
+     audio_queue_cv_.notify_all();
+ }
+ bool AudioService::IsLocalAudioActive() {
+     std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+-    return local_source_ && (local_source_->active() || output_in_flight_);
++    if (!local_source_) return false;
++    if (!local_source_->Compressed()) return local_source_->active() || output_in_flight_;
++    const bool drained = LocalOutputDrainedLocked();
++    local_source_->Poll(drained);
++    return local_source_->active() || !drained;
+ }
+ bool AudioService::LocalAudioFailed() {
+@@ -971,5 +1022,7 @@
+         std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+         if (expected && local_source_ != expected) return;
+-        if (local_source_ && (local_source_->active() || output_in_flight_)) return;
++        if (local_source_ &&
++            (local_source_->active() ||
++             (local_source_->Compressed() ? !LocalOutputDrainedLocked() : output_in_flight_))) return;
+         local_source_ = nullptr;
+         drained = MarkPlaybackDrainedLocked();
+@@ -978,2 +1031,50 @@
+     if (drained && callbacks_.on_playback_drained) callbacks_.on_playback_drained();
+ }
++
++bool AudioService::LocalOutputDrainedLocked() const {
++    return audio_playback_queue_.empty() && !decode_in_flight_ && !output_in_flight_;
++}
++bool AudioService::CaptureLocalAudio(std::unique_ptr<AudioStreamPacket>& packet) {
++    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++    const bool captured = local_source_ && local_source_->Capture(packet);
++    audio_queue_cv_.notify_all();
++    return captured;
++}
++bool AudioService::LocalAudioTts(bool start) {
++    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++    if (!local_source_ || !local_source_->KeepServerTurn()) return false;
++    local_source_->Tts(start);
++    return true;
++}
++bool AudioService::TakeLocalAudioFailure() {
++    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++    return local_source_ && local_source_->TakeFailure();
++}
++void AudioService::PollLocalAudio() {
++    bool finished = false;
++    {
++        std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++        if (local_source_ && local_source_->Compressed()) {
++            local_source_->Poll(LocalOutputDrainedLocked());
++            finished = !local_source_->active();
++        }
++        audio_queue_cv_.notify_all();
++    }
++    if (finished && callbacks_.on_local_audio_finished) callbacks_.on_local_audio_finished();
++}
++
++bool AudioService::CancelLocalAudioOnChannelClose() {
++    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++    if (!local_source_ || !local_source_->KeepServerTurn()) return false;
++    local_source_->Stop();
++    ++playback_generation_;
++    audio_playback_queue_.clear();
++    local_source_->Poll(LocalOutputDrainedLocked());
++    audio_queue_cv_.notify_all();
++    return true;
++}
++
++const char* AudioService::LocalAudioDisplayStatus() {
++    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++    return local_source_ ? local_source_->DisplayStatus() : nullptr;
++}
+--- a/main/audio/audio_service.h
++++ b/main/audio/audio_service.h
+@@ -103,4 +103,6 @@
+     std::vector<int16_t> pcm;
+     uint32_t timestamp = 0;
++    local_audio::Source* local_packet_source = nullptr;
++    uint32_t local_packet_epoch = 0;
+     uint32_t playback_id = 0;
+     uint32_t media_position_ms = 0;
+@@ -155,4 +157,10 @@
+     // update runs under the output queue mutex; a different owner is rejected.
+     bool ControlLocalAudio(local_audio::Source& source, const std::function<bool()>& update);
++    bool CaptureLocalAudio(std::unique_ptr<AudioStreamPacket>& packet);
++    bool LocalAudioTts(bool start);
++    bool CancelLocalAudioOnChannelClose();
++    const char* LocalAudioDisplayStatus();
++    bool TakeLocalAudioFailure();
++    void PollLocalAudio();
+     void StopLocalAudio(local_audio::Source* expected = nullptr);
+     void ReleaseLocalAudio(local_audio::Source* expected = nullptr);
+@@ -231,4 +239,5 @@
+     void PushTaskToEncodeQueue(AudioTaskType type, std::vector<int16_t>&& pcm);
+     bool InitializeAudioEngine();
++    bool LocalOutputDrainedLocked() const;
+     void SetDecodeSampleRate(int sample_rate, int frame_duration);
+     void CheckAndUpdateAudioPowerState();
+--- a/main/audio/codecs/no_audio_codec.cc
++++ b/main/audio/codecs/no_audio_codec.cc
+@@ -222,5 +222,4 @@
+ bool NoAudioCodec::OutputGeneratedData(std::vector<int16_t>& data) {
+     if (data.empty()) return true;
+-    if (data.size() > 240) return false;
+     // Full-frame conversion, deliberately not a persistent/chunked scratch buffer.
+     // This deadline covers waiting for the shared I2S lock and the driver call.
+--- a/main/audio/local_audio_source.h
++++ b/main/audio/local_audio_source.h
+@@ -4,4 +4,6 @@
+ #include <cstdint>
+ #include <string>
++#include <memory>
++#include "protocol.h"
+ 
+ namespace local_audio {
+@@ -11,4 +13,18 @@
+ class Source {
+ public:
++    // Optional compressed-source extension. Defaults preserve PCM source behavior.
++    virtual const char* DisplayStatus() const { return nullptr; }
++    virtual bool Compressed() const { return false; }
++    virtual bool KeepServerTurn() const { return false; }
++    virtual bool CanDecode() const { return false; }
++    virtual std::unique_ptr<AudioStreamPacket> TakePacket() { return nullptr; }
++    virtual void PlaybackEpoch(uint32_t) {}
++    virtual bool ResetBeforeDecode() const { return false; }
++    virtual void Decoded(bool) {}
++    virtual void Written(bool) {}
++    virtual void Poll(bool) {}
++    virtual bool Capture(std::unique_ptr<AudioStreamPacket>&) { return false; }
++    virtual void Tts(bool) {}
++    virtual bool TakeFailure() { return false; }
+     virtual ~Source() = default;
+     virtual size_t Render(int16_t* output, size_t capacity) = 0;
+--- a/main/audio/local_audio_adapter.cc
++++ b/main/audio/local_audio_adapter.cc
+@@ -26,4 +26,6 @@
+     if (expected && !pending_match && !active_match)
+         return "{\"state\":\"not_owned\"}";
++    if ((pending_match && local_command_source_->Compressed()) ||
++        (active_match && local_active_source_->Compressed())) generated_audio_epoch_.fetch_add(1);
+     if (!expected || pending_match) generated_command_pending_ = false;
+     if (!expected || active_match) generated_stop_pending_ = true;
+@@ -78,8 +80,9 @@
+                     if (state == kDeviceStateListening &&
+                         audio_service_.IsAudioProcessorRunning() &&
+-                        finalized_user_turn_.load() != recognized_user_turn_.load()) {
++                        finalized_user_turn_.load() != recognized_user_turn_.load() &&
++                        !local_command_source_->KeepServerTurn()) {
+                         protocol_->SendStopListening();
+                     }
+-                    if ((state == kDeviceStateSpeaking ||
++                    if (!local_command_source_->KeepServerTurn() && (state == kDeviceStateSpeaking ||
+                          (state == kDeviceStateListening &&
+                           finalized_user_turn_.load() == recognized_user_turn_.load()))) {
+@@ -223,2 +226,27 @@
+         local_fresh_voice_epoch_.store(epoch);
+ }
++
++bool Application::CancelLocalPlaybackForManualEvent() {
++    bool pending_owner = false;
++    {
++        std::lock_guard<std::mutex> lock(generated_command_mutex_);
++        const bool pending_compressed = generated_command_pending_ && local_command_source_ &&
++                                        local_command_source_->Compressed();
++        const bool active_compressed = local_active_source_ && local_active_source_->Compressed();
++        if (!generated_audio_session_.load() && !pending_compressed && !active_compressed) return false;
++        pending_owner = !generated_audio_session_.load();
++    }
++    StopLocalPlayback();
++    if (pending_owner) {
++        {
++            std::lock_guard<std::mutex> lock(generated_command_mutex_);
++            local_guard_text_ = last_recognized_text_;
++            local_awaiting_user_.store(true);
++        }
++        generated_resume_allowed_.store(false);
++        audio_service_.EnableVoiceProcessing(false);
++        audio_service_.EnableWakeWordDetection(true);
++        SetDeviceState(kDeviceStateIdle);
++    }
++    return true;
++}

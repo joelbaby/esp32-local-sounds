@@ -13,6 +13,14 @@ p.add_argument('checkout',type=Path)
 p.add_argument('--output',type=Path,required=True)
 a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
 app=(a.checkout/'main/application.cc').read_text()
+compressed='audio_service_.LocalAudioTts(' in app
+adapter=ROOT/'integrations/xiaozhi/local_audio_adapter.cc'
+source_include=ROOT/'include'
+if compressed:
+    source_include=a.checkout/'main/audio'
+    adapter=source_include/'local_audio_adapter.cc'
+    (a.output/'protocol.h').write_text('#pragma once\nstruct AudioStreamPacket {};\n')
+    (a.output/'tone_noise_generator.h').write_bytes((ROOT/'include/tone_noise_generator.h').read_bytes())
 start=app.index('        } else if (strcmp(type->valuestring, "tts") == 0)')
 end=app.index('        } else if (strcmp(type->valuestring, "llm") == 0)',start)
 branches=app[start:end].replace('        } else if','        if',1)+'        }'
@@ -34,6 +42,20 @@ support=(ROOT/'tests/support/application.h').read_text()
 support=support.replace('#define MAIN_EVENT_GENERATED_AUDIO 32768', event_defines)
 support=support.replace('struct Protocol {','struct Protocol {\n    unsigned pending_calls=0;\n    void ProcessPending() { ++pending_calls; }\n    std::function<void(const std::string&)> error_callback;\n    void OnNetworkError(std::function<void(const std::string&)> fn) { error_callback=std::move(fn); }')
 support=support.replace('class Application {','struct cJSON;\nclass Application {')
+if compressed:
+    support=support.replace('    void HandleLocalPlaybackEvent();',
+                            '    bool CancelLocalPlaybackForManualEvent();\n    void HandleLocalPlaybackEvent();')
+    support=support.replace('struct AudioService {', '''struct AudioService {
+    bool LocalAudioTts(bool start) {
+        if (!owner || !owner->KeepServerTurn()) return false;
+        owner->Tts(start);
+        return true;
+    }
+    bool CancelLocalAudioOnChannelClose() {
+        if (!owner || !owner->KeepServerTurn()) return false;
+        owner->Stop();
+        return true;
+    }''')
 support=support.replace('    void HandleLocalPlaybackEvent();','    void Incoming(const cJSON*);\n    void InstallErrorCallback();\n    unsigned DispatchEvents(unsigned);\n    void HandleToggleChatEvent();\n    bool aborted_=false;\n    void HandleLocalPlaybackEvent();')
 (a.output/'application.h').write_text(support)
 (a.output/'board.h').write_text((ROOT/'tests/support/board.h').read_text().replace('struct Board {','''struct Display {
@@ -146,6 +168,20 @@ int main(){
      a.StopLocalPlayback();a.HandleLocalPlaybackEvent();Finish(a);
      assert(a.state==kDeviceStateIdle && a.protocol_->starts==0 && !a.audio_service_.mic);
     }
+#ifdef CHECK_COMPRESSED_PLAYBACK
+    {Application a;
+     struct PacketSource : tone_noise::Playback {
+         bool Compressed() const override { return true; }
+     } packets;
+     a.RequestLocalPlayback(packets, [](uint32_t, uint32_t) { assert(false); return false; });
+     events = 0;
+     auto epoch = a.generated_audio_epoch_.load();
+     a.HandleToggleChatEvent();
+     assert(a.generated_audio_epoch_.load() != epoch && events);
+     a.DispatchEvents(events);
+     assert(!a.generated_audio_session_ && !a.audio_service_.owner);
+    }
+#endif
     std::puts("Installed event and callback branches: playback dispatch, button stop/resume, stale TTS, fresh STT/TTS, and network error passed");
 }
 '''
@@ -157,8 +193,9 @@ support=(a.output/'application.h').read_text().replace('    bool aborted_=false;
 cjson=a.checkout/'managed_components/espressif__cjson/cJSON'
 subprocess.run(['cc','-I',str(cjson),'-c',str(cjson/'cJSON.c'),'-o',str(a.output/'cjson.o')],check=True)
 subprocess.run(['c++','-std=c++17','-pthread','-Wall','-Wextra','-Werror',
- '-fsanitize=undefined','-fno-sanitize-recover=all','-I',str(a.output),'-I',str(ROOT/'include'),'-I',str(cjson),
+ '-fsanitize=undefined','-fno-sanitize-recover=all',*(['-DCHECK_COMPRESSED_PLAYBACK'] if compressed else []),
+ '-I',str(a.output),'-I',str(source_include),'-I',str(ROOT/'include'),'-I',str(cjson),
  str(a.output/'callbacks.cc'),str(ROOT/'integrations/xiaozhi/generated_audio_adapter.cc'),
- str(ROOT/'integrations/xiaozhi/local_audio_adapter.cc'),str(ROOT/'src/tone_noise_generator.cc'),
+ str(adapter),str(ROOT/'src/tone_noise_generator.cc'),
  str(a.output/'cjson.o'),'-o',str(a.output/'callbacks')],check=True)
 subprocess.run([str(a.output/'callbacks')],check=True,timeout=10)

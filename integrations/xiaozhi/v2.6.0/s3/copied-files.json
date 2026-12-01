@@ -1,0 +1,21 @@
+{
+  "pcm": {
+    "main/audio/local_audio_source.h": "2a3d4af4951bdf386b984ae8e793ddff15c22790bdff67927a2a32e7303018f6",
+    "main/audio/local_audio_session.h": "30e51dcc4f552931ad0637bae3ed1386f9983c2f9166f68063355d99cedcf358",
+    "main/audio/local_audio_adapter.cc": "2d610ff8d20b8af5ffd70034be509ab79e96fe9459cc6fd6d7a8a5ca63a5dbae"
+  },
+  "compressed": {
+    "main/audio/local_audio_source.h": "bd74fda937b7271f63796c7c291460417ec9aa20651d623b70158b8dd7131f64",
+    "main/audio/local_audio_session.h": "30e51dcc4f552931ad0637bae3ed1386f9983c2f9166f68063355d99cedcf358",
+    "main/audio/local_audio_adapter.cc": "10916e40f404f6ebf03edcce4fc955f958a234be6e81764e850ac293cb078394"
+  },
+  "sounds": {
+    "main/audio/axel_f_command.h": "9d8b4067ec900b8575ccb237c90141505b2fa141ff229160bcc3150330a157fa",
+    "main/audio/tone_noise_generator.h": "3021bb85cf2c28e233a6e81a387654e7f3a495c9194a53e477c223006cd003c0",
+    "main/audio/tone_noise_generator.cc": "127347f969c267417bc3172724d4b09468de1a9f02aabad88b63997ca581e176",
+    "main/audio/brass_wavetables.h": "a22bfab72311e7b4c334c4a47c26708e55c2e3bc099fd697adcf85c68d59f1b8",
+    "main/audio/axel_f_phrase.h": "164f76d89959a2e44a1563bedbb6e57bd0336faa862e8c3a055cd8d167174914",
+    "main/audio/generated_audio_adapter.cc": "4e78f866623bff16ebd8de3a35db66ed11291c2645f12322b7e3cd6c3283b8bb",
+    "main/audio/generated_audio_tools.cc": "aa847ad67cff1c4eebfd2ae9ac576d49369461fe3979172a6a2874c51a842dcd"
+  }
+}
