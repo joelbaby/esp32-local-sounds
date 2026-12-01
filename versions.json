@@ -1,5 +1,17 @@
 {
   "package_version": "0.2.0",
+  "module_sources": {
+    "local_sounds": {
+      "commit": "fff28916b04327599652d5f50e37ba2187359b7d",
+      "release_distribution": "withheld"
+    },
+    "shared_playback": {
+      "version": "0.1.0",
+      "snapshot_tag": "shared-playback-v0.1.0",
+      "source_commit": "fff28916b04327599652d5f50e37ba2187359b7d",
+      "release_distribution": "public-source-only"
+    }
+  },
   "xiaozhi": {
     "repository": "https://github.com/78/xiaozhi-esp32",
     "version": "2.5.3",
