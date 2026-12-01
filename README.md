@@ -16,6 +16,7 @@ It is not a complete firmware distribution. No flashing is performed by its tool
 - [Shared playback and optional-feature integration](docs/architecture.md)
 - [Validation and exact version pins](docs/validation.md), [troubleshooting](docs/troubleshooting.md)
 - [Licences and provenance](THIRD_PARTY_NOTICES.md)
+- [Shared Playback source release and version pins](docs/release.md)
 
 The pinned profiles below use the **ESP-IDF 6.1 development snapshot** at
 `9a97f6c54ec638111ce55cd36581b3c192f15207`.

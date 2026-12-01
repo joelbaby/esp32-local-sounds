@@ -1,0 +1,87 @@
+name: Public module change
+on:
+  pull_request:
+  push:
+    branches: [codex/xiaozhi-2.6-local-sounds]
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: 'Reviewed module commit to require in the consuming builder locks (40 hex)'
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      request: ${{ steps.changes.outputs.request }}
+      builder: ${{ steps.changes.outputs.builder }}
+      revision: ${{ steps.changes.outputs.revision }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the owner source
+        run: python3 tools/test.py --build-dir "$RUNNER_TEMP/sounds-tests"
+      - name: Identify affected firmware checks
+        id: changes
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          BUILDER: ${{ vars.FIRMWARE_BUILDER_REVISION }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          echo "Owner source checked at $GITHUB_SHA. A consuming lock update triggers the affected firmware combinations." >> "$GITHUB_STEP_SUMMARY"
+          request=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            request=true
+          elif [[ "$GITHUB_EVENT_NAME" == push ]] && ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- release/request.json; then
+            request=true
+            BUILDER=$(python3 -c 'import json; print(json.load(open("release/request.json"))["builder_revision"])')
+            REVISION=$(python3 -c 'import json; print(json.load(open("release/request.json"))["source_revision"])')
+          fi
+          if [[ "$request" == true ]]; then
+            [[ "$BUILDER" =~ ^[0-9a-f]{40}$ && "$REVISION" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::A reviewed builder commit and module commit (40 hex each) are required."; exit 1; }
+            echo "builder=$BUILDER" >> "$GITHUB_OUTPUT"
+            echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
+          fi
+          echo "request=$request" >> "$GITHUB_OUTPUT"
+      - if: vars.FIRMWARE_RUNNER_READY != 'true'
+        run: echo 'Affected firmware runner unavailable. Host checks only.' >> "$GITHUB_STEP_SUMMARY"
+  unavailable:
+    needs: source
+    if: needs.source.outputs.request == 'true' && (vars.FIRMWARE_RUNNER_READY != 'true' || github.ref != 'refs/heads/codex/xiaozhi-2.6-local-sounds')
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo "::error::Affected firmware gate unavailable. Use the maintained integration branch with a dedicated online runner and reviewed consuming builder revision."
+          exit 1
+  affected:
+    needs: source
+    if: github.ref == 'refs/heads/codex/xiaozhi-2.6-local-sounds' && vars.FIRMWARE_RUNNER_READY == 'true' && needs.source.outputs.request == 'true'
+    runs-on: [self-hosted, linux, firmware-public-s3]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: joelbaby/esp32-firmware-builder
+          ref: ${{ needs.source.outputs.builder }}
+          persist-credentials: false
+      - name: Build every public profile locking the changed source
+        shell: bash
+        env:
+          REVISION: ${{ needs.source.outputs.revision }}
+        run: |
+          set -euo pipefail
+          umask 077
+          source "${IDF_PATH:?activate the pinned SDK on this runner}/export.sh"
+          work=$(mktemp -d "$RUNNER_TEMP/firmware-public.XXXXXX")
+          candidate="sounds=$REVISION"
+          python3 tools/release.py plan --candidate "$candidate"
+          python3 tools/release.py prepare --candidate "$candidate" --prerequisites "$work/inputs"
+          python3 tools/release.py build --candidate "$candidate" --prerequisites "$work/inputs" --output "$work/result"
+          cat "$work/result/verified.json" >> "$GITHUB_STEP_SUMMARY"

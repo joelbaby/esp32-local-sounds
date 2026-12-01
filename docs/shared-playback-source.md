@@ -1,0 +1,65 @@
+# Shared Playback 0.1.0 for XiaoZhi 2.6.0 S3
+
+This source-only snapshot contains the shared speaker producer interface,
+compressed playback integration, guarded installer, component lock and host
+lifecycle test. Its integration files come byte for byte from the owner source
+`fff28916b04327599652d5f50e37ba2187359b7d`. The firmware builder records that
+full development commit in its existing locks. This standalone snapshot
+releases Shared Playback independently from the optional Local Sounds module.
+The snapshot supports the installer’s `--part shared-playback` mode on the
+stock ESP32-S3 `bread-compact-wifi-128x64` build.
+
+The MIT implementation terms and original XiaoZhi notice accompany the source
+in [LICENSE](LICENSE) and [LICENSES/XiaoZhi-MIT.txt](LICENSES/XiaoZhi-MIT.txt).
+The snapshot omits the generator source and musical fixture. Registry components
+and the SDK are acquired separately and retain their own licenses. Firmware
+distribution requires a separate review of the complete assembled output.
+
+## Install, test and build
+
+Use Linux with Git, Python 3, sha256sum and a C++ compiler for host validation.
+Run from the root of the unpacked snapshot. Configure a clean ESP-IDF
+`9a97f6c54ec638111ce55cd36581b3c192f15207` checkout with its installed
+component manager 3.1.2 and Xtensa ESP32-S3 GCC 15.2.0 toolchain from
+`esp-15.2.0_20251204` for firmware compilation.
+
+```sh
+set -eu
+sha256sum --check SHA256SUMS
+shared=$(pwd)
+work=$(mktemp -d)
+base=4de00aed740595a8713b01f8332b9b2cf30685bc
+git init "$work/xiaozhi"
+git -C "$work/xiaozhi" fetch --depth=1 https://github.com/78/xiaozhi-esp32.git "$base"
+git -C "$work/xiaozhi" checkout --detach FETCH_HEAD
+test "$(git -C "$work/xiaozhi" rev-parse HEAD)" = "$base"
+python3 tools/install_xiaozhi.py "$work/xiaozhi" --target esp32s3 --part shared-playback
+python3 tests/check_shared_playback.py "$work/xiaozhi" --output "$work/host-tests"
+```
+
+For compilation, activate the pinned SDK and use the public
+[firmware builder's exact component preparation guide](https://github.com/joelbaby/esp32-firmware-builder/blob/v0.1.0/docs/clean-prerequisites.md)
+with the S3 lock from this snapshot. The preparation helper only supplies
+registry prerequisites here. If you already have an official registry mirror and a fully verified managed-component directory for this exact lock, you can use them directly. Set `IDF_COMPONENT_LOCAL_STORAGE_URL` to the mirror URI and copy that verified directory to `$work/xiaozhi/managed_components` in place of the prerequisite preparation and seed-copy steps below. The original XiaoZhi script then builds the installed owner source with the SDK; this route requires no builder checkout.
+
+```sh
+# Set IDF_PATH, IDF_TOOLS_PATH and BUILDER to your installed SDK and builder checkout.
+. "$IDF_PATH/export.sh"
+lock="$shared/integrations/xiaozhi/v2.6.0/dependencies.esp32s3.lock"
+python "$BUILDER/tools/prepare_components.py" --output "$work/prerequisites" "$lock"
+export IDF_COMPONENT_LOCAL_STORAGE_URL="$(python -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().as_uri())' "$work/prerequisites/registry-replay")"
+export IDF_COMPONENT_STRICT_CHECKSUM=1 IDF_COMPONENT_OVERWRITE_MANAGED_COMPONENTS=0
+export IDF_COMPONENT_CHECK_NEW_VERSION=0
+cp "$lock" "$work/xiaozhi/dependencies.lock"
+cp -a "$work/prerequisites/managed_components/$(basename "$lock")" "$work/xiaozhi/managed_components"
+cd "$work/xiaozhi"
+python3 scripts/build.py bread-compact-wifi --name bread-compact-wifi-128x64 --language en-US --wake-word hiesp
+cmp "$lock" dependencies.lock
+sha256sum build/xiaozhi.bin build/merged-binary.bin build/generated_assets.bin
+```
+
+Check the receiving checkout revision and install receipts if a guard refuses
+installation. To remove Shared Playback from this example, run the installer
+with `--part shared-playback --remove`. It checks the original receipt and
+refuses modified files. Back up any user edits before recovery. The installer
+and build commands perform no device operations. Device acceptance is pending.
