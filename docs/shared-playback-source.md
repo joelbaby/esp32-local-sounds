@@ -2,9 +2,11 @@
 
 This source-only snapshot contains the shared speaker producer interface,
 compressed playback integration, guarded installer, component lock and host
-lifecycle test. Its integration files come byte for byte from the owner source
-`fff28916b04327599652d5f50e37ba2187359b7d`. The firmware builder records that
-full development commit in its existing locks. This standalone snapshot
+lifecycle test. The original 0.1.0 integration came from owner source
+`fff28916b04327599652d5f50e37ba2187359b7d`. This working revision adds the
+optional reply observation and reservation interface described below. A consuming
+lock must identify the reviewed owner revision; existing issued locks retain their
+original meaning. This standalone snapshot
 releases Shared Playback independently from the optional Local Sounds module.
 The snapshot supports the installer’s `--part shared-playback` mode on the
 stock ESP32-S3 `bread-compact-wifi-128x64` build.
@@ -63,3 +65,23 @@ installation. To remove Shared Playback from this example, run the installer
 with `--part shared-playback --remove`. It checks the original receipt and
 refuses modified files. Back up any user edits before recovery. The installer
 and build commands perform no device operations. Device acceptance is pending.
+
+## Optional reply reservations
+
+`reply_observer.h` supplies generic facts, an observer interface and revocable
+reservation leases. It contains no recognition rules, deadlines or retention
+budgets. Backends without Shared Playback do not include or register it.
+An observer must be a bounded leaf: it may guard its own state, but must not
+call application, audio, transport or network operations. The transport owns
+registration and serializes detach/cancellation; shared leases keep retired
+registrations alive until outstanding events and source work retire.
+
+The S3 service's `ReserveLocalAudio` refuses occupied owners, in-flight work or
+queued ordinary audio without modifying them. Its provisional arm cannot consume
+packets. The adapter then commits at the transport outside audio/application locks,
+validates the reservation and source epoch, and activates with
+`CommitReservedLocalAudio`. Failure calls expected-owner/epoch rollback. Individual
+packets enter through `CaptureReservedLocalAudio`, outside the transport lock and
+under the audio queue guard. The exact token accompanies decoded PCM; revocation
+prevents later output publication. Already entered driver work uses normal drain.
+No additional queue or task is introduced.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "reply_observer.h"
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -18,5 +19,6 @@ public:
     virtual bool active() const = 0;
     virtual bool failed() const = 0;
     virtual std::string StatusJson() const = 0;
+    virtual ReplyReservation ReplyToken() const { return {}; }
 };
 } // namespace local_audio

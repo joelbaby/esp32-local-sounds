@@ -34,6 +34,7 @@ examples/render_pcm.cc
 include/axel_f_command.h
 include/local_audio_session.h
 include/local_audio_source.h
+include/reply_observer.h
 include/tone_noise_generator.h
 integrations/xiaozhi/dependencies.lock
 integrations/xiaozhi/generated_audio_adapter.cc
@@ -61,6 +62,7 @@ tests/check_callbacks.py
 tests/check_installer.py
 tests/check_level_edges.py
 tests/check_shared_playback.py
+tests/check_reply_reservation.py
 tests/generator_tests.cc
 tests/ocean_tests.cc
 tests/resume_tests.cc
