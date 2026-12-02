@@ -117,6 +117,11 @@ enum AudioTaskType { kAudioTaskTypeDecodeToPlaybackQueue, kAudioTaskTypeEncodeTo
                      kAudioTaskTypeEncodeToTestingQueue };
 struct PacketSource : Source {
     int writes = 0, decodes = 0;
+    std::function<void()> on_token;
+    local_audio::ReplyReservation ReplyToken() const override {
+        if (on_token) on_token();
+        return {};
+    }
     std::unique_ptr<AudioStreamPacket> pending;
     bool CanDecode() const override { return static_cast<bool>(pending); }
     std::unique_ptr<AudioStreamPacket> TakePacket() override { return std::move(pending); }
@@ -184,6 +189,7 @@ struct AudioService {
 #ifdef CHECK_COMPRESSED_PLAYBACK
         local_audio::Source* local_packet_source = nullptr;
         uint32_t local_packet_epoch = 0;
+        local_audio::ReplyReservation local_reply_token{};
         uint32_t timestamp = 0;
         AudioTaskType type = kAudioTaskTypeDecodeToPlaybackQueue;
 #endif
@@ -225,6 +231,16 @@ int main(int argc, char** argv) {
                 packets.pending = std::make_unique<AudioStreamPacket>();
                 return true;
             }));
+            packets.on_token = [&] {
+                // A competing controller must not enter while decoder snapshots
+                // the packet's source reservation. Old unlocked reads fail here.
+                std::thread controller([&] {
+                    const bool entered = s.audio_queue_mutex_.try_lock();
+                    if (entered) s.audio_queue_mutex_.unlock();
+                    assert(!entered);
+                });
+                controller.join();
+            };
             decode = [&] {
                 s.StopLocalAudio(&packets);
                 assert(!packets.active() && s.IsLocalAudioActive());

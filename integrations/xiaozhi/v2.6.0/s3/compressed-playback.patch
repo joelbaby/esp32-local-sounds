@@ -419,3 +419,121 @@
 +    }
 +    return true;
 +}
+--- a/main/audio/audio_service.cc
++++ b/main/audio/audio_service.cc
+@@ -1078,3 +1078,40 @@
+     std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+     return local_source_ ? local_source_->DisplayStatus() : nullptr;
+ }
++
++// Generic reservation mechanism. Bounded callbacks run only under the existing
++// audio queue guard and must not call transport/application/network control.
++bool AudioService::ReserveLocalAudio(local_audio::Source& source, const std::function<bool()>& arm) {
++    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++    if (service_stopped_.load() || local_source_ || decode_in_flight_ || output_in_flight_ ||
++        !audio_decode_queue_.empty() || !audio_playback_queue_.empty() || !arm()) return false;
++    local_source_ = &source;
++    ++local_source_epoch_;
++    local_source_provisional_ = true;
++    return true;
++}
++bool AudioService::CommitReservedLocalAudio(local_audio::Source& source, const std::function<bool()>& valid) {
++    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++    if (service_stopped_.load() || local_source_ != &source || !local_source_provisional_ || !valid()) return false;
++    local_source_provisional_ = false;
++    ++playback_generation_;
++    audio_queue_cv_.notify_all();
++    return true;
++}
++void AudioService::RollbackReservedLocalAudio(local_audio::Source& source, const std::function<bool()>& valid) {
++    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++    if (local_source_ != &source || !local_source_provisional_ || !valid()) return;
++    source.Stop();
++    local_source_ = nullptr;
++    local_source_provisional_ = false;
++    ++local_source_epoch_;
++    audio_queue_cv_.notify_all();
++}
++bool AudioService::CaptureReservedLocalAudio(local_audio::Source& source, const std::function<bool()>& valid,
++                                            std::unique_ptr<AudioStreamPacket>& packet) {
++    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
++    if (local_source_ != &source || local_source_provisional_ || !valid()) return false;
++    const bool captured = source.Capture(packet);
++    audio_queue_cv_.notify_all();
++    return captured;
++}
+--- a/main/audio/audio_service.h
++++ b/main/audio/audio_service.h
+@@ -156,6 +156,12 @@
+     // Shared host glue: independent producers use this once-installed contract.
+     // update runs under the output queue mutex; a different owner is rejected.
+     bool ControlLocalAudio(local_audio::Source& source, const std::function<bool()>& update);
++    // Provisional ownership never consumes queued ordinary audio.
++    bool ReserveLocalAudio(local_audio::Source&, const std::function<bool()>& arm);
++    bool CommitReservedLocalAudio(local_audio::Source&, const std::function<bool()>& valid);
++    void RollbackReservedLocalAudio(local_audio::Source&, const std::function<bool()>& valid);
++    bool CaptureReservedLocalAudio(local_audio::Source&, const std::function<bool()>& valid,
++                                   std::unique_ptr<AudioStreamPacket>& packet);
+     bool CaptureLocalAudio(std::unique_ptr<AudioStreamPacket>& packet);
+     bool LocalAudioTts(bool start);
+     bool CancelLocalAudioOnChannelClose();
+@@ -214,6 +220,7 @@
+     bool output_in_flight_ = false;
+     bool playback_drained_notified_ = true;
+     uint32_t playback_generation_ = 0;
++    bool local_source_provisional_ = false;
+     local_audio::Source* local_source_ = nullptr;
+     uint32_t local_source_epoch_ = 0;
+     // For server AEC
+--- a/main/audio/audio_service.cc
++++ b/main/audio/audio_service.cc
+@@ -393,9 +393,9 @@
+             callbacks_.on_playback_progress(task.playback_id, task.media_position_ms);
+         }
+ 
+-        bool local_write_ok = true;
+-        if (task.local_packet_source) local_write_ok = codec_->OutputGeneratedData(task.pcm);
+-        else codec_->OutputData(task.pcm);
++        bool local_write_ok = !task.local_reply_token.generation || task.local_reply_token.committed();
++        if (local_write_ok && task.local_packet_source) local_write_ok = codec_->OutputGeneratedData(task.pcm);
++        else if (local_write_ok) codec_->OutputData(task.pcm);
+         last_output_time_ = std::chrono::steady_clock::now();
+         debug_statistics_.playback_count++;
+ 
+@@ -467,6 +467,7 @@
+             task.type = kAudioTaskTypeDecodeToPlaybackQueue;
+             task.local_packet_source = packet_source;
+             task.local_packet_epoch = packet_epoch;
++            if (packet_source) task.local_reply_token = packet_source->ReplyToken();
+             task.timestamp = packet->timestamp;
+             task.playback_id = packet->playback_id;
+             task.media_position_ms = packet->media_position_ms;
+--- a/main/audio/audio_service.h
++++ b/main/audio/audio_service.h
+@@ -104,6 +104,7 @@
+     uint32_t timestamp = 0;
+     local_audio::Source* local_packet_source = nullptr;
+     uint32_t local_packet_epoch = 0;
++    local_audio::ReplyReservation local_reply_token;
+     uint32_t playback_id = 0;
+     uint32_t media_position_ms = 0;
+ };
+--- a/main/audio/audio_service.cc
++++ b/main/audio/audio_service.cc
+@@ -454,6 +454,7 @@
+             audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE) {
+             auto* packet_source = local_source_;
+             const auto packet_epoch = local_source_epoch_;
++            const auto reply_token = packet_source ? packet_source->ReplyToken() : local_audio::ReplyReservation{};
+             auto packet = packet_source ? packet_source->TakePacket() : std::move(audio_decode_queue_.front());
+             if (!packet_source) audio_decode_queue_.pop_front();
+             if (!packet) continue;
+@@ -467,7 +468,7 @@
+             task.type = kAudioTaskTypeDecodeToPlaybackQueue;
+             task.local_packet_source = packet_source;
+             task.local_packet_epoch = packet_epoch;
+-            if (packet_source) task.local_reply_token = packet_source->ReplyToken();
++            task.local_reply_token = reply_token;
+             task.timestamp = packet->timestamp;
+             task.playback_id = packet->playback_id;
+             task.media_position_ms = packet->media_position_ms;

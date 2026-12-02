@@ -17,6 +17,7 @@ LEGACY = "addb1ed59bd71e09a6a5e0c52ad2f1c474aa8ca1"
 CURRENT = "4de00aed740595a8713b01f8332b9b2cf30685bc"
 PARTS = {
     "shared-playback": {
+        "include/reply_observer.h": "main/audio/reply_observer.h",
         "include/local_audio_source.h": "main/audio/local_audio_source.h",
         "include/local_audio_session.h": "main/audio/local_audio_session.h",
         "integrations/xiaozhi/local_audio_adapter.cc": "main/audio/local_audio_adapter.cc",

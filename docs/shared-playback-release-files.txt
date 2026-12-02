@@ -2,6 +2,7 @@ LICENSE
 LICENSES/XiaoZhi-MIT.txt
 include/local_audio_session.h
 include/local_audio_source.h
+include/reply_observer.h
 integrations/xiaozhi/local_audio_adapter.cc
 integrations/xiaozhi/v2.6.0/dependencies.esp32s3.lock
 integrations/xiaozhi/v2.6.0/patch-files.json
@@ -10,4 +11,5 @@ integrations/xiaozhi/v2.6.0/s3/compressed-playback.patch
 integrations/xiaozhi/v2.6.0/s3/copied-files.json
 integrations/xiaozhi/v2.6.0/s3/patch-files.json
 tests/check_shared_playback.py
+tests/check_reply_reservation.py
 tools/install_xiaozhi.py
