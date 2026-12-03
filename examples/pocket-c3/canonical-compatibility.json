@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "status": "draft-integration-software-evidence-only",
+  "module_source_revision": "6ed18077b19112f02b1de6a996d30d33a3d4e68b",
+  "board_support": {
+    "url": "https://github.com/joelbaby/esp32-board-support.git",
+    "revision": "ef48675905cecd0264e68b89d767b406b897b073",
+    "descriptor_path": "boards/pocket-c3/board.json",
+    "descriptor_sha256": "3effad82bcea3041106e0ec06f9065895f5d740a0d05b050850ece64d65f322e"
+  },
+  "base_revision": "4de00aed740595a8713b01f8332b9b2cf30685bc",
+  "target": "esp32c3",
+  "boundary": "Canonical hardware integration only; C3 Sounds/Willow qualification remains separate."
+}

@@ -52,7 +52,7 @@ refuses an existing layer. Use `--remove` before replacing an installation.
 For Local Sounds without Faces, install the Pocket example before Local Sounds:
 
 ```sh
-python3 tools/install_example_board.py "$XIAOZHI" --target esp32c3
+python3 tools/install_example_board.py "$XIAOZHI" --target esp32c3 --legacy-example
 python3 tools/install_xiaozhi.py "$XIAOZHI" --target esp32c3
 ```
 
@@ -138,7 +138,7 @@ Stop playback and preserve source edits. From the Local Sounds repository:
 ```sh
 python3 tools/install_xiaozhi.py "$XIAOZHI" --target "$TARGET" --remove
 # A separately installed standalone Pocket example can now be removed:
-python3 tools/install_example_board.py "$XIAOZHI" --target esp32c3 --remove
+python3 tools/install_example_board.py "$XIAOZHI" --target esp32c3 --legacy-example --remove
 ```
 
 Removal restores the original bytes only when every affected file matches the
@@ -156,3 +156,26 @@ package. To keep sounds only, install them in that fresh checkout.
 
 Older or future XiaoZhi revisions, other boards, and edited integration files
 require a reviewed port. The installer checks are intentionally exact.
+
+
+## Canonical C3 hardware (development integration)
+
+New integrations consume joelbaby/esp32-board-support at a reviewed exact revision.
+The existing example files and the --legacy-example path above are frozen historical
+replay inputs, not the wiring authority for new profiles.
+
+    python3 tools/install_example_board.py "$XIAOZHI" --target esp32c3 --board-support "$BOARD_SUPPORT"
+
+This delegates only hardware installation to the board owner. The board is installed
+once regardless of selected add-ons. Follow that owner's direct guide for profile-owned
+Wi-Fi/update settings, supported pin overrides, independent provisioning recovery and
+reverse removal. Public Sounds/Shared Playback installation remains a separate action;
+this consumer change does not qualify C3 Sounds/Willow firmware or change older locks.
+
+## Exact draft integration inputs
+
+Board owner: https://github.com/joelbaby/esp32-board-support.git at
+ef48675905cecd0264e68b89d767b406b897b073.
+Sounds adapter source: 6ed18077b19112f02b1de6a996d30d33a3d4e68b.
+These are exact source candidates; remote availability is verified at draft delivery.
+The compatibility record is documentation metadata and does not change installed firmware.
