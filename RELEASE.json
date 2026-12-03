@@ -1,0 +1,32 @@
+{
+  "module": "shared-playback",
+  "status": "draft-source-only",
+  "source_repository": "https://github.com/joelbaby/esp32-local-sounds",
+  "source_revision": "fac71610e965fe61f18902cbf5c5100c355a79b6",
+  "source_allowlist": "docs/shared-playback-release-files.txt",
+  "source_allowlist_sha256": "31c958e34b50abe30955d7f4ceff7aef66f82e84d2848bdb8a9ffc0c785fa125",
+  "export_ref": "codex/r4-shared-playback-snapshot",
+  "payload_files": [
+    "LICENSE",
+    "LICENSES/XiaoZhi-MIT.txt",
+    "include/local_audio_session.h",
+    "include/local_audio_source.h",
+    "include/reply_observer.h",
+    "integrations/xiaozhi/local_audio_adapter.cc",
+    "integrations/xiaozhi/v2.6.0/dependencies.esp32s3.lock",
+    "integrations/xiaozhi/v2.6.0/patch-files.json",
+    "integrations/xiaozhi/v2.6.0/shared-playback.patch",
+    "integrations/xiaozhi/v2.6.0/s3/compressed-playback.patch",
+    "integrations/xiaozhi/v2.6.0/s3/copied-files.json",
+    "integrations/xiaozhi/v2.6.0/s3/patch-files.json",
+    "tests/check_shared_playback.py",
+    "tests/check_reply_reservation.py",
+    "tools/install_xiaozhi.py"
+  ],
+  "excluded": [
+    "generator source",
+    "musical fixture",
+    "private policy/assets"
+  ],
+  "promotion": "held"
+}
