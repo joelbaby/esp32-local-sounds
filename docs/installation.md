@@ -175,7 +175,7 @@ this consumer change does not qualify C3 Sounds/Willow firmware or change older 
 ## Exact draft integration inputs
 
 Board owner: https://github.com/joelbaby/esp32-board-support.git at
-945985ff2e268b5a40caf74fadc57308a3aa71c6.
+ef48675905cecd0264e68b89d767b406b897b073.
 Sounds adapter source: 6ed18077b19112f02b1de6a996d30d33a3d4e68b.
 These are exact source candidates; remote availability is verified at draft delivery.
 The compatibility record is documentation metadata and does not change installed firmware.
