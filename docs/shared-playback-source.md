@@ -1,4 +1,4 @@
-# Shared Playback 0.1.0 for XiaoZhi 2.6.0 S3
+# Shared Playback development integration for XiaoZhi 2.6.0 S3 and C3
 
 This source-only snapshot contains the shared speaker producer interface,
 compressed playback integration, guarded installer, component lock and host
@@ -9,7 +9,8 @@ lock must identify the reviewed owner revision; existing issued locks retain the
 original meaning. This standalone snapshot
 releases Shared Playback independently from the optional Local Sounds module.
 The snapshot supports the installer’s `--part shared-playback` mode on the
-stock ESP32-S3 `bread-compact-wifi-128x64` build.
+stock ESP32-S3 `bread-compact-wifi-128x64` build and the canonical C3
+integration described below.
 
 The MIT implementation terms and original XiaoZhi notice accompany the source
 in [LICENSE](LICENSE) and [LICENSES/XiaoZhi-MIT.txt](LICENSES/XiaoZhi-MIT.txt).
@@ -85,3 +86,27 @@ packets enter through `CaptureReservedLocalAudio`, outside the transport lock an
 under the audio queue guard. The exact token accompanies decoded PCM; revocation
 prevents later output publication. Already entered driver work uses normal drain.
 No additional queue or task is introduced.
+
+## Canonical C3 development integration
+
+The current owner also supports the canonical Pocket C3 on pinned XiaoZhi
+`4de00aed740595a8713b01f8332b9b2cf30685bc`. Select the board source and exact
+Shared Playback commit recorded by the consuming development lock. Install the
+board first, optional Faces second, then run this snapshot's
+`python3 tools/install_xiaozhi.py XIAOZHI --target esp32c3 --part shared-playback`.
+This path does not require or install generators, Faces, private policy or assets.
+The exact canonical registration transitions are explicitly inventoried. A
+modified or unknown input remains an error; do not edit hashes to fit a checkout.
+
+The native C3 path retains its PCM producer adapter and optional generic reply
+observation/reservation declarations. A separately selected compressed producer
+owns its own native integration. There is one speaker output writer. Expected-owner
+stop and source generations prevent one producer from cancelling another.
+
+C3 uses installed RISC-V GCC 15.2.0 (`esp-15.2.0_20251204`) with the same pinned SDK
+above. Its canonical profile is 4 MiB/no PSRAM and uses the 4m partition table,
+Wi-Fi RX 4/8/4, plain 24 kHz duplex audio and independent five-second provisioning.
+The native playback profile has 20 compressed packets and two waiting PCM frames;
+a selected compatible compressed producer may explicitly choose one frame and
+720-byte conversion scratch. This is a new composable profile, not an upgrade of
+the protected original C3. Firmware compilation does not establish physical audio.
