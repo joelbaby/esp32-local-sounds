@@ -70,7 +70,7 @@ def exercise(upstream, target, chip, faces):
         assert set(target.glob(".local-sounds-*")) <= {shared_receipt, sound_receipt}
 
     def board(*args, refusal=None):
-        return run(sys.executable, ROOT / "tools/install_example_board.py", target,
+        return run(sys.executable, ROOT / "tools/install_example_board.py", target, "--legacy-example",
                    *profile, *args, refusal=refusal)
 
     def install_faces(refusal=None):
